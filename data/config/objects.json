@@ -1,0 +1,19 @@
+[
+  {
+    "id": "relay1",
+    "type": "relay",
+    "name": "Test Relay",
+    "enabled": true,
+    "pins": {
+      "pin": 25
+    }
+  },
+  {
+    "id": "temp1",
+    "type": "var_float",
+    "name": "Test Sensor",
+    "enabled": true,
+    "variable": "temperature",
+    "value": 25.0
+  }
+]

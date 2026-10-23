@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Конфигуратор устройства</title>
+    <link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+    <div id="splashScreen" class="splash-screen">
+        <div class="splash-content">
+            <div class="spinner"></div>
+            <h2>Загрузка конфигурации...</h2>
+        </div>
+    </div>
+
+    <button class="save-all-btn" id="saveAllBtn" style="display: none;">💾 Сохранить</button>
+    <button class="hamburger" id="hamburger" style="display: none;">
+        <span></span><span></span><span></span>
+    </button>
+
+    <div class="menu">
+        <div class="logo">Device Template</div>
+        <h2>МЕНЮ</h2>
+        <div class="menu-item active" data-tab="wifi">Wi-Fi</div>
+        <div class="menu-item" data-tab="timeouts">Задержки</div>
+        <div class="menu-item" data-tab="integrations">Интеграции</div>
+        <div class="menu-item" data-tab="objects">Объекты</div>
+        <div class="menu-item" data-tab="general">Общее</div>
+        <div class="menu-item" data-tab="example">Пример</div>
+    </div>
+
+    <div class="content">
+        <div class="tab-content active" id="wifi">
+            <h1>Wi-Fi</h1>
+            <form id="wifiForm">
+                <div class="form-group">
+                    <label for="ssid">SSID:</label>
+                    <input type="text" id="ssid" name="ssid">
+                </div>
+                <div class="form-group">
+                    <label for="password">Password:</label>
+                    <input type="password" id="password" name="password">
+                </div>
+                <div class="form-group">
+                    <label for="apSsid">AP SSID:</label>
+                    <input type="text" id="apSsid" name="apSsid">
+                </div>
+                <div class="form-group">
+                    <label for="apPassword">AP Password:</label>
+                    <input type="password" id="apPassword" name="apPassword">
+                </div>
+            </form>
+        </div>
+
+        <div class="tab-content" id="timeouts">
+            <h1>Задержки</h1>
+            <form id="timeoutsForm">
+                <div class="form-group">
+                    <label for="objectsReadTimeoutMs">Опрос объектов (мс):</label>
+                    <input type="number" id="objectsReadTimeoutMs" name="objectsReadTimeoutMs">
+                </div>
+                <div class="form-group">
+                    <label for="wiFiTxIntervalMs">Отправка по Wi-Fi (мс):</label>
+                    <input type="number" id="wiFiTxIntervalMs" name="wiFiTxIntervalMs">
+                </div>
+            </form>
+        </div>
+
+        <div class="tab-content" id="integrations">
+            <h1>Интеграции</h1>
+            <form id="integrationsForm">
+                <div class="form-group">
+                    <label for="serverUrl">URL сервера:</label>
+                    <input type="text" id="serverUrl" name="serverUrl">
+                </div>
+                <div class="form-group">
+                    <label for="serverToken">Токен:</label>
+                    <input type="text" id="serverToken" name="serverToken">
+                </div>
+            </form>
+        </div>
+
+        <div class="tab-content" id="objects">
+            <h1>Объекты</h1>
+            <pre id="objectsJson"></pre>
+        </div>
+
+        <div class="tab-content" id="general">
+            <h1>Общее</h1>
+            <form id="generalForm">
+                <div class="form-group">
+                    <label for="deviceName">Имя устройства:</label>
+                    <input type="text" id="deviceName" name="deviceName">
+                </div>
+            </form>
+        </div>
+
+        <div class="tab-content" id="example">
+            <h1>Демонстрационная вкладка</h1>
+            <p>Это пример вкладки, которую можно расширить.</p>
+        </div>
+    </div>
+
+    <script type="module" src="src/main.js"></script>
+</body>
+</html>
