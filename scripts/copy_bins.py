@@ -60,7 +60,7 @@ def copy_bins(source, target, env):
     # ---- Переименовываем firmware.bin (с перезаписью) ----
     fw_src = os.path.join(bin_dir, "firmware.bin")
     if os.path.exists(fw_src):
-        new_fw = f"SioTech_FW_{version}.bin"
+        new_fw = f"Device_FW_{version}.bin"
         new_path = os.path.join(bin_dir, new_fw)
         os.replace(fw_src, new_path)
         print(f"[copy_bins] Renamed firmware.bin -> {new_fw}")
@@ -70,7 +70,7 @@ def copy_bins(source, target, env):
     # ---- Переименовываем littlefs.bin (с перезаписью) ----
     lfs_src = os.path.join(bin_dir, "littlefs.bin")
     if os.path.exists(lfs_src):
-        new_lfs = f"SioTech_SW_{version}.bin"
+        new_lfs = f"Device_FS_{version}.bin"
         new_path = os.path.join(bin_dir, new_lfs)
         os.replace(lfs_src, new_path)
         print(f"[copy_bins] Renamed littlefs.bin -> {new_lfs}")

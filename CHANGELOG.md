@@ -18,3 +18,8 @@
 - Бизнес-логика SioTech: `FridgeController`, `FridgeAPI`, `TelegramManager`, `TelegramHandlers`, `PresetsAPI`, специализированные объекты.
 - Зависимости: `ThingsBoard`, `MqttClient`, `LoRa`, `LoRaWAN`, `LicenseManager`, `RPCHandler`.
 - Секреты и реальные конфигурации.
+
+### Изменено
+- Артефакты сборки переименованы: `SioTech_FW_<version>.bin` → `Device_FW_<version>.bin`, `SioTech_SW_<version>.bin` → `Device_FS_<version>.bin`.
+- README дополнен порядком сборки, описанием версионирования, чеклистом переименования и разделом Troubleshooting.
+- `scripts/gzip_data.py` выводит размеры в ASCII (`kB`, `->`) для совместимости с консолью Windows.

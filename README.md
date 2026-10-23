@@ -24,36 +24,66 @@
 
 1. Скопируйте шаблон в новую папку.
 2. Переименуйте проект (см. чеклист ниже).
-3. Соберите прошивку:
-   ```bash
-   pio run
-   ```
-4. Прошейте плату:
-   ```bash
-   pio run --target upload
-   ```
-5. Соберите и загрузите файловую систему:
-   ```bash
-   pio run --target buildfs
-   pio run --target uploadfs
-   ```
-6. Соберите frontend:
+3. Соберите frontend (ассеты попадут в `data/`):
    ```bash
    cd frontend
    npm install
    npm run build
    ```
-   Ассеты попадут в `data/`.
+   > Frontend собирается **до** прошивки и файловой системы, иначе ассеты не попадут в образ LittleFS.
+4. Соберите прошивку:
+   ```bash
+   pio run
+   ```
+5. Прошейте плату:
+   ```bash
+   pio run --target upload
+   ```
+6. Соберите и загрузите файловую систему:
+   ```bash
+   pio run --target buildfs
+   pio run --target uploadfs
+   ```
+
+> Если `pio` отсутствует в `PATH`, используйте полный путь, например
+> `%USERPROFILE%\.platformio\penv\Scripts\platformio.exe run`.
+
+## Конфигурация и хранение
+
+В репозитории лежат только **стартовые** конфиги:
+
+| Файл | Назначение | Где хранится |
+|---|---|---|
+| `data/config/objects.json` | Описание объектов устройства (пример: реле + датчик) | LittleFS, копируется в NVS при первом старте |
+| `data/config/version.json` | Версия прошивки/ФС, используется при именовании бинарников | LittleFS |
+| `device.json`, `wifi.json`, `integrations.json` | Имя устройства, учётные данные WiFi, параметры интеграций | **Создаются прошивкой при первом старте** в NVS; копия — в `/config/*.json` на LittleFS |
+
+Секреты (пароли WiFi, токены) в git не попадают. Сброс к заводским настройкам очищает NVS и возвращает конфиги из `data/config/`.
+
+## Версионирование и артефакты сборки
+
+- Версия сборки формируется автоматически при `npm run build` (плагин `update-version` в `frontend/vite.config.js`) в формате `DD.MM.YYYY.HH.MM` и записывается в `data/config/version.json`. Файл обновляется при каждой сборке frontend, поэтому его изменения в git ожидаемы.
+- Версия самого шаблона фиксируется в `CHANGELOG.md` (текущая — `1.0.0`).
+- При выпуске новой версии шаблона обновите `CHANGELOG.md` и при необходимости `frontend/package.json`; версия сборки прошивки обновляется автоматически.
+- После сборки `scripts/copy_bins.py` складывает артефакты в `bin/<MM-YYYY>/<DD-MM-YYYY>/` и переименовывает:
+  - `firmware.bin` → `Device_FW_<version>.bin`;
+  - `littlefs.bin` → `Device_FS_<version>.bin`.
+- Каталог `bin/` в git не попадает — это локальный архив прошивок.
 
 ## Чеклист нового проекта
 
-- [ ] Изменить `deviceName` в `data/config/device.json` (или через веб-интерфейс).
-- [ ] Настроить `data/config/wifi.json` (SSID/пароль).
-- [ ] Настроить `data/config/integrations.json` (URL/токен сервера).
+- [ ] Скопировать шаблон в новую папку и выполнить `git init`.
+- [ ] Переименовать папку проекта и обновить название в `README.md`.
+- [ ] Изменить `name` в `frontend/package.json`, заголовок `<title>` и логотип `.logo` в `frontend/index.html`.
+- [ ] Изменить стартовые значения в `lib/AppConfig/include/AppConfig.hpp`: `DeviceConfig::deviceName` (`GenericDevice`) и `WiFiConfig::apSsid` (`Device-AP`).
+- [ ] Обновить `CHANGELOG.md` под новую версию проекта.
+- [ ] Задать имя устройства при первом запуске через веб-интерфейс (сохраняется в NVS и `/config/device.json`).
+- [ ] Подключить WiFi через веб-интерфейс (сохраняется в NVS и `/config/wifi.json`).
+- [ ] Настроить интеграции через веб-интерфейс (сохраняется в NVS и `/config/integrations.json`).
 - [ ] Проверить пины в `lib/HardwarePins/include/HardwarePins.hpp`.
 - [ ] Обновить `data/config/objects.json` под свои объекты.
-- [ ] Собрать и прошить.
-- [ ] Проверить старт AP + веб-интерфейс.
+- [ ] Собрать frontend (`npm run build`) и прошить прошивку + ФС.
+- [ ] Проверить старт AP + веб-интерфейс и API.
 
 ## Структура
 
@@ -77,6 +107,14 @@ DP_Template/
 ## Патчи и сборка
 
 Скрипты `scripts/apply_all_patches.py`, `scripts/gzip_data.py`, `scripts/copy_bins.py` запускаются автоматически через `extra_scripts`. Патчи для сторонних библиотек находятся в `include/` и `scripts/patches/`.
+
+## Troubleshooting
+
+- `pio` не найден — используйте полный путь `%USERPROFILE%\.platformio\penv\Scripts\platformio.exe` или добавьте PlatformIO в `PATH`.
+- После прошивки нет веб-интерфейса — соберите frontend (`npm run build`) до `buildfs`/`uploadfs` и повторно загрузите файловую систему.
+- `UnicodeEncodeError` при сборке — обновите шаблон (в `scripts/gzip_data.py` вывод переведён на ASCII) или задайте `PYTHONIOENCODING=utf-8`.
+- Патчи не применяются — удалите `.pio/libdeps` и пересоберите; проверьте вывод `scripts/apply_all_patches.py`.
+- Плата не прошивается — проверьте USB-драйвер и порт, переведите плату в режим загрузчика (удерживайте `BOOT`, нажмите `RST`).
 
 ## Лицензия
 

@@ -14,8 +14,10 @@ frontend/package-lock.json
 /data/*
 !/data/config/
 !/data/config/*.json
+/data/config/*.gz
 
 # Ignore build outputs and logs
 /bin/
 *.log
+*.log.*
 build.log

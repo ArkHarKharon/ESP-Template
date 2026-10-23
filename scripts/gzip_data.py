@@ -11,7 +11,7 @@ def gzip_data(source, target, env):
             if not gz.exists() or f.stat().st_mtime > gz.stat().st_mtime:
                 with f.open("rb") as s, gzip.open(gz, "wb", compresslevel=9) as d:
                     shutil.copyfileobj(s, d)
-                print(f"[gz] {f.name}: {f.stat().st_size//1024}кБ → {gz.stat().st_size//1024}кБ")
+                print(f"[gz] {f.name}: {f.stat().st_size//1024} kB -> {gz.stat().st_size//1024} kB")
 
 env.AddPreAction("$BUILD_DIR/littlefs.bin", gzip_data)
 env.AddPreAction("program", gzip_data)
