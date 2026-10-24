@@ -8,11 +8,10 @@
 //  AbstractDeviceObject — базовый класс для всех объектов            //
 //  ObjectManager.                                                    //
 //                                                                    //
-//  Паттерн идентичен AbstractSensor, но адаптирован под No-Code:    //
-//    AbstractSensor → populatePayload(JSONPayload)                   //
-//    AbstractDeviceObject → readValues(floats, bools, valid)        //
+//  Контракт: объект отдаёт значения в кэш ObjectManager через       //
+//    readValues(floats, bools, valid) и сериализуется в JSON.        //
 //                                                                    //
-//  Чтобы добавить новый тип датчика:                                 //
+//  Чтобы добавить новый тип объекта:                                 //
 //    1. Унаследовать AbstractDeviceObject                           //
 //    2. Реализовать begin()/read()/readValues()/toJSON()             //
 //    3. Одна строчка в main.cpp::setup():                            //
@@ -44,8 +43,8 @@ public:
     // ---- Чтение значений в кэш ObjectManager -------------------------
     // Заполняет переданные map-ы текущими значениями.
     // Ключ — имя переменной (variable()), значение — текущее чтение.
-    // Пример для DHT22Object: floats["tempAir"]=23.5, floats["humAir"]=65.0
-    // Для реле: bools["relayFan"]=true
+    // Пример: floats["temperature"]=23.5, floats["humidity"]=65.0
+    // Для реле: bools["relay1"]=true
     virtual void readValues(
         std::map<String, float>& floats,
         std::map<String, bool>&  bools,

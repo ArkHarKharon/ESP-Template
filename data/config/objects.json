@@ -1,19 +1,26 @@
 [
   {
     "id": "relay1",
-    "type": "relay",
     "name": "Test Relay",
+    "type": "relay",
+    "variable": "relay1",
     "enabled": true,
-    "pins": {
-      "pin": 25
+    "config": {
+      "pin": 25,
+      "active_level": "LOW",
+      "initial_state": false
     }
   },
   {
     "id": "temp1",
-    "type": "var_float",
     "name": "Test Sensor",
-    "enabled": true,
+    "type": "var_float",
     "variable": "temperature",
-    "value": 25.0
+    "enabled": true,
+    "config": {
+      "initial": 25.0,
+      "unit": "C",
+      "description": "Example float variable"
+    }
   }
 ]

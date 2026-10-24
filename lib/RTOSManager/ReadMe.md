@@ -1,75 +1,79 @@
-# Модуль RTOSManager
+﻿# Модуль RTOSManager
 
 ## Назначение
 
-**RTOSManager** — центральный менеджер FreeRTOS задач для ESP32. Обеспечивает создание, остановку, перезапуск, приостановку и возобновление системных задач. Упрощает распределение задач по ядрам (CPU cores) и управление их жизненным циклом.
-
-Все основные фоновые процессы (опрос датчиков, отправка телеметрии, работа с дисплеем, LoRa, LoRaWAN, Telegram, сетевой мониторинг и т.д.) запускаются через этот менеджер.
+**RTOSManager** — реестр задач FreeRTOS с привязкой к ядрам ESP32.
+Позволяет создавать, останавливать, перезапускать и приостанавливать задачи,
+а также хранит статические функции системных задач шаблона.
 
 ---
 
-## Основные составляющие
+## Состав
 
-### Класс `RTOSManager` (синглтон, экземпляр `rtosManager`)
-
-**Методы управления задачами:**
+### Класс `RTOSManager` (глобальный экземпляр `rtosManager`)
 
 | Метод | Описание |
-|-------|----------|
-| `addTask(name, fn, stack, params, priority, core)` | Создаёт задачу и привязывает её к указанному ядру. |
+|---|---|
+| `addTask(name, fn, stack, params, priority, core)` | Создаёт задачу, привязанную к ядру. |
 | `stopTask(name)` | Удаляет задачу по имени. |
-| `restartTask(name, fn, stack, params, priority, core)` | Останавливает и заново создаёт задачу. |
-| `hasTask(name)` | Проверяет, существует ли задача с таким именем. |
-| `suspendAllTasksExcept(taskToKeep)` | Приостанавливает все задачи, кроме указанной (сохраняет список для последующего возобновления). |
-| `resumeAllTasks()` | Возобновляет все ранее приостановленные задачи. |
+| `restartTask(name, ...)` | Останавливает и создаёт задачу заново. |
+| `hasTask(name)` | Проверяет наличие задачи. |
+| `suspendAllTasksExcept(name)` | Приостанавливает все задачи, кроме указанной. |
+| `resumeAllTasks()` | Возобновляет ранее приостановленные задачи. |
+
+### Системные задачи шаблона
+
+| Задача | Ядро | Приоритет | Стек | Назначение |
+|---|---|---|---|---|
+| `objectReadTask` | 1 | 2 | 4096 | Собирает значения объектов в `gSharedPayload`, следит за кучей. |
+| `oledTask` | 1 | 1 | 4096 | Обновляет OLED; по `BOOT_KEY` показывает IP/AP. |
+| `httpTelemetryTask` | 0 | 2 | 4096 | Отправляет телеметрию по HTTP по триггеру или интервалу. |
+| `netCheckTask` | 0 | 0 | 4096 | Проверяет Wi-Fi и переподключается каждые 30 с. |
+
+Параметры создания задаются в `src/main.cpp`.
 
 ---
 
-### Статические функции задач (определены в `RTOSManager.cpp`)
+## Поведение задач
 
-| Задача | Ядро | Назначение |
-|--------|------|------------|
-| `objectReadTask` | 1 | Опрос датчиков (`ObjectManager::readAll()`), обновление `gSharedPayload`, контроль кучи. |
-| `oledTask` | 1 | Обновление OLED-дисплея (по кнопке — показ статуса, иначе — циклический показ переменных). |
-| `loRaTask` | 1 | Периодическая отправка данных по LoRa peer‑to‑peer + приём (RX окно 2 с). |
-| `cBoxSendTask` | 1 | Отправка данных по протоколу CBox (через LoRa) с интервалом из конфига. |
-| `loRaWANTask` | 1 | Цикл LoRaWAN стека (`LoRaWAN_Loop()`). |
-| `heltecLicenseTask` | 1 | Однократная проверка и запись лицензионного ключа во Flash, запуск `Mcu.begin()`. |
-| `stepperTickTask` | 1 | Вызов `ObjectManager::tickAll()` каждую миллисекунду для обслуживания шаговых двигателей. |
-| `tbTask` | 0 | Цикл ThingsBoard клиента (RPC + OTA). |
-| `httpTelemetryTask` | 0 | Отправка телеметрии по HTTP (по триггеру или по интервалу). |
-| `mqttTelemetryTask` | 0 | Отправка телеметрии по MQTT (аналогично). |
-| `netCheckTask` | 0 | Мониторинг Wi‑Fi и переподключение при обрыве (каждые 30 с). |
-| `telegramTask` | 0 | Обработка команд Telegram и отправка уведомлений. |
+### `objectReadTask`
 
----
+- Сравнивает количество включённых объектов с предыдущим значением.
+- При изменении состава делает полный `toPayload()`, иначе — быстрый `updatePayload()`.
+- Копирует снимок в `gSharedPayload` под `gPayloadMutex` (таймаут 20 мс).
+- Watchdog: если свободная куча < 20 000 байт — перезагрузка.
+- Пауза между итерациями: `AppConfig::timeouts.objectsReadTimeoutMs`.
 
-## Взаимодействие с другими модулями
+### `httpTelemetryTask`
 
-- **ObjectManager** – используется в `objectReadTask`, `stepperTickTask`, `oledTask`.
-- **DevicePayload** – обновляется в `objectReadTask`, используется в задачах отправки.
-- **WiFiManager** – вызывается в `netCheckTask`.
-- **HttpTransport / MqttTransport / CBoxTransport** – отправка данных.
-- **LoRaManager / LoRaWAN** – работа с радиомодулями.
-- **OledManager** – отображение информации.
-- **TelegramManager** – обработка команд.
-- **AppConfig** – чтение интервалов и флагов.
-- **ThingsBoardClient** – RPC и OTA.
+- Ждёт бинарный семафор `gWifiSendTrigger` с таймаутом `wiFiTxIntervalMs`
+  или просто выдерживает интервал, если семафор не создан.
+- Копирует `gSharedPayload` под мьютексом и отправляет через `HttpTransport`.
+- Пустой payload не отправляется.
 
----
+### `netCheckTask`
 
-## Зависимости
+- Вызывает `WiFiManager::checkAndReconnect()` каждые 30 секунд.
 
-- FreeRTOS (`freertos/FreeRTOS.h`, `freertos/task.h`)
-- Arduino-ядро ESP32
-- Модули проекта: ObjectManager, DevicePayload, WiFiManager, HTTPTransport, MqttTransport, CBoxTransport, LoRaManager, LoRaWAN_Loop, OledManager, TelegramManager, AppConfig, ThingsBoardClient, LicenseManager.
+### `oledTask`
+
+- При удержании `BOOT_KEY` показывает IP/SSID или параметры AP, пауза 200 мс.
+- В остальное время вызывает `updateDisplay()` каждые 50 мс.
 
 ---
 
 ## Особенности
 
-- Все задачи создаются с привязкой к конкретному ядру (core 0 – сетевые, core 1 – логика/железо).
-- Предусмотрен механизм приостановки всех задач, кроме одной (используется, например, при OTA-обновлении).
-- Задача `heltecLicenseTask` выполняется однократно и завершает себя после записи лицензии или активации.
-- Глобальный флаг `goingToSleep` позволяет задачам переходить в бесконечное ожидание перед переходом в сон.
-- В `objectReadTask` реализован watchdog по свободной куче (при падении ниже 40 КБ происходит перезагрузка).
+- Core 0 — сетевые задачи, core 1 — логика и аппаратура.
+- Флаг `goingToSleep` переводит задачи в бесконечное ожидание перед глубоким сном.
+- `suspendAllTasksExcept()`/`resumeAllTasks()` предназначены для операций,
+  требующих монопольного доступа (например, OTA).
+- `tickAll()` в текущем шаблоне не вызывается; при необходимости добавьте отдельную задачу.
+
+---
+
+## Зависимости
+
+- `freertos/FreeRTOS.h`, `freertos/task.h`
+- `ObjectManager`, `DevicePayload`, `HttpTransport`, `WiFiManager`,
+  `OledManager`, `AppConfig`, `HardwarePins`

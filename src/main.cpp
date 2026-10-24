@@ -41,7 +41,10 @@ void setup() {
     digitalWrite(LED_BUILTIN, LOW);
 
     // ---- Семафоры -----------------------------------------------
+    gPayloadMutex    = xSemaphoreCreateMutex();
     gWifiSendTrigger = xSemaphoreCreateBinary();
+    configASSERT(gPayloadMutex);
+    configASSERT(gWifiSendTrigger);
 
     // ---- I2C ----------------------------------------------------
     if (Wire1.begin(WIRE1_SDA, WIRE1_SCL)) {

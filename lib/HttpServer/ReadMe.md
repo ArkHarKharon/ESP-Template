@@ -1,28 +1,27 @@
-# Модуль HttpServer
+﻿# Модуль HttpServer
 
 ## Назначение
 
-**HttpServer** — это обёртка над `ESPAsyncWebServer`, предоставляющая единую точку управления HTTP-сервером на порту 80. Основные задачи:
+**HttpServer** — обёртка над `ESPAsyncWebServer`, единая точка владения HTTP-сервером
+на порту 80. Решает три задачи:
 
-- Раздача статических файлов SPA (Single Page Application) из LittleFS (папка `/data`).
-- Регистрация всех API-эндпоинтов, определённых в других модулях (SystemAPI, NoCodeAPI, TransportAPI, FridgeAPI, TestingAPI, PresetsAPI).
-- Обработка SPA-маршрутизации (fallback на `index.html` для всех не-API запросов).
+1. Раздаёт статические файлы SPA из LittleFS (собранный frontend в `data/`).
+2. Регистрирует API-маршруты модулей `lib/API`.
+3. Обрабатывает SPA-маршрутизацию: все GET-запросы вне `/api/` отдают `index.html`.
 
 ---
 
-## Основные составляющие
-
-### Класс `HttpServer` (синглтон)
+## Состав
 
 ```cpp
 class HttpServer {
 public:
     static HttpServer& instance();
-    void begin();                       // Запуск сервера (регистрация роутов и старт)
-    AsyncWebServer& server();           // Доступ к объекту сервера для регистрации
+    void begin();              // регистрация маршрутов и запуск
+    AsyncWebServer& server();  // доступ к серверу для дополнительных маршрутов
 private:
-    void setupStaticFiles();            // Настройка раздачи статики
-    void setupFallback();               // SPA fallback
+    void setupStaticFiles();
+    void setupFallback();
 };
 ```
 
@@ -31,29 +30,37 @@ private:
 ## Методы
 
 ### `begin()`
-- Регистрирует все API-роуты через вызовы `*API::registerRoutes(server())`.
-- Настраивает раздачу статических файлов (поддержка сжатых `.gz` версий).
-- Устанавливает fallback для SPA (все GET-запросы, не начинающиеся с `/api/`, отдают `index.html`).
+
+- Регистрирует API в порядке: `SystemAPI`, `NoCodeAPI`, `TransportAPI`, `TestingAPI`.
+- Настраивает раздачу статики из LittleFS.
+- Устанавливает fallback для SPA.
 - Запускает сервер.
+- Защищён от повторного запуска флагом `_started`.
 
 ### `server()`
-- Возвращает ссылку на `AsyncWebServer&` для ручной регистрации дополнительных роутов (если требуется).
+
+Возвращает `AsyncWebServer&` для ручной регистрации дополнительных маршрутов.
 
 ---
 
 ## Взаимодействие с другими модулями
 
-- **SystemAPI, NoCodeAPI, TransportAPI, FridgeAPI, TestingAPI, PresetsAPI** – все эти модули регистрируют свои эндпоинты через `HttpServer::instance().server()`.
-- **LittleFS** – используется для хранения статических файлов веб-интерфейса.
-- **WiFi** – сервер запускается после установки соединения (или в режиме AP).
+- **SystemAPI**, **NoCodeAPI** (`ObjectsAPI`), **TransportAPI**, **TestingAPI** —
+  регистрируют свои маршруты через `HttpServer::instance().server()`.
+- **LittleFS** — источник статических файлов.
+- **WiFiManager** — вызывает `begin()` после подключения к STA или запуска AP.
 
 ---
 
 ## Особенности
 
-- Статические файлы отдаются с кэшированием на 1 день (`max-age=86400`).
-- Поддерживаются сжатые `.gz` версии файлов (автоматически добавляется заголовок `Content-Encoding: gzip`).
-- Все запросы, не попадающие в API, направляются на `index.html` (для корректной работы React-роутинга).
+- Статические файлы отдаются с `Cache-Control: max-age=86400`.
+- Если рядом с файлом есть `.gz`-версия, она отдаётся с `Content-Encoding: gzip`.
+- Для `/` и `/index.html` реализована отдельная обработка с поддержкой gzip.
+- Неизвестные GET-запросы вне `/api/` возвращают `index.html` (SPA).
+- Неизвестные `/api/*` возвращают JSON 404.
+- Если frontend не собран, корневой маршрут отдаёт текстовую заглушку
+  «Device Template - No frontend built yet».
 
 ---
 
@@ -61,12 +68,4 @@ private:
 
 - `ESPAsyncWebServer`
 - `LittleFS`
-- Все API-модули (SystemAPI, ObjectsAPI, TransportAPI, FridgeAPI, TestingAPI, PresetsAPI)
-
----
-
-## Примечания
-
-- Сервер запускается однократно вызовом `HttpServer::instance().begin()` после инициализации файловой системы и сети.
-- Если файлы фронтенда не собраны, сервер возвращает простую текстовую заглушку на корневом пути.
-- Для добавления новых API достаточно зарегистрировать их в `begin()` через соответствующий вызов `registerRoutes`.
+- `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI`
