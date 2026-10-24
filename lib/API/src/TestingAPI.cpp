@@ -27,45 +27,11 @@ static bool testAccumBody(AsyncWebServerRequest* req,
 
 void TestingAPI::registerRoutes(AsyncWebServer& server) {
 
-   // ---- POST /api/testing/mock --------------------------------
-    server.on("/api/testing/mock", HTTP_POST,
-        [](AsyncWebServerRequest*) {}, nullptr,
-        [](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t index, size_t total) {
-            
-            if (index == 0) {
-                char* buf = (char*)malloc(total + 1);
-                if (!buf) { req->send(500); return; }
-                req->_tempObject = buf;
-            }
-            if (!req->_tempObject) return;
-            char* buf = (char*)req->_tempObject;
-            memcpy(buf + index, data, len);
-            if (index + len < total) return;
-            buf[total] = '\0';
-            String body = String(buf);
-            free(req->_tempObject);
-            req->_tempObject = nullptr;
-
-            JsonDocument doc;
-            if (deserializeJson(doc, body) != DeserializationError::Ok) {
-                req->send(400, "application/json", R"({"status":"error","msg":"json error"})");
-                return;
-            }
-
-            String key = doc["key"] | "";
-            String val = doc["value"] | "";
-
-            if (key.isEmpty()) {
-                req->send(400, "application/json", R"({"status":"error","msg":"key is missing"})");
-                return;
-            }
-
-            // Передаем значение напрямую в ObjectManager (он сам захватит свой мьютекс)
-            ObjectManager::instance().setMock(key, val);
-            
-            Serial.printf("[TestingAPI] Установлен мок в ObjectManager: %s = %s\n", key.c_str(), val.c_str());
-            req->send(200, "application/json", R"({"status":"ok"})");
-        });
+    // ВАЖНО: порядок регистрации имеет значение.
+    // AsyncCallbackWebHandler::canHandle() считает маршрут совпавшим, если URL
+    // запроса равен URI или начинается с "<URI>/". Поэтому "/api/testing/mock"
+    // перехватывает "/api/testing/mock/clear", если зарегистрирован раньше.
+    // Подмаршруты обязаны регистрироваться ДО своих префиксов.
 
     // ---- POST /api/testing/mock/clear --------------------------
     server.on("/api/testing/mock/clear", HTTP_POST,
@@ -106,6 +72,46 @@ void TestingAPI::registerRoutes(AsyncWebServer& server) {
             req->send(200, "application/json", R"({"status":"ok"})");
         });
 
+
+    // ---- POST /api/testing/mock --------------------------------
+    server.on("/api/testing/mock", HTTP_POST,
+        [](AsyncWebServerRequest*) {}, nullptr,
+        [](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t index, size_t total) {
+            
+            if (index == 0) {
+                char* buf = (char*)malloc(total + 1);
+                if (!buf) { req->send(500); return; }
+                req->_tempObject = buf;
+            }
+            if (!req->_tempObject) return;
+            char* buf = (char*)req->_tempObject;
+            memcpy(buf + index, data, len);
+            if (index + len < total) return;
+            buf[total] = '\0';
+            String body = String(buf);
+            free(req->_tempObject);
+            req->_tempObject = nullptr;
+
+            JsonDocument doc;
+            if (deserializeJson(doc, body) != DeserializationError::Ok) {
+                req->send(400, "application/json", R"({"status":"error","msg":"json error"})");
+                return;
+            }
+
+            String key = doc["key"] | "";
+            String val = doc["value"] | "";
+
+            if (key.isEmpty()) {
+                req->send(400, "application/json", R"({"status":"error","msg":"key is missing"})");
+                return;
+            }
+
+            // Передаем значение напрямую в ObjectManager (он сам захватит свой мьютекс)
+            ObjectManager::instance().setMock(key, val);
+            
+            Serial.printf("[TestingAPI] Установлен мок в ObjectManager: %s = %s\n", key.c_str(), val.c_str());
+            req->send(200, "application/json", R"({"status":"ok"})");
+        });
 
     // Overrided Payload Mode
     server.on("/api/testing/overrided-payload/mode", HTTP_GET, [](AsyncWebServerRequest* req) {
