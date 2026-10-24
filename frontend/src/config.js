@@ -5,8 +5,9 @@ export const ENDPOINTS = {
     saveGeneral:      '/api/config?section=device',
     saveTimeouts:     '/api/config?section=timeouts',
     saveIntegrations: '/api/config?section=integrations',
-    saveObjects:      '/api/config?section=objects',
-    getObjects:       '/api/objects',
+    // Объекты не являются секцией конфига: читаются и заменяются через NoCodeAPI.
+    getObjects:       '/api/nocode/objects',
+    replaceObjects:   '/api/nocode/objects/replace',
     restart:          '/api/system/restart'
 };
 
