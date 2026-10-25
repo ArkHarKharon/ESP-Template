@@ -1,4 +1,7 @@
-import { fetchConfig, saveConfig } from './api.js';
+import {
+    fetchConfig, saveConfig, fetchVariables, setVariable,
+    addObject, deleteObject, setMock, clearMock
+} from './api.js';
 import { ENDPOINTS } from './config.js';
 
 // ------------------------------------------------------------------
@@ -81,6 +84,140 @@ async function loadObjects() {
 }
 
 // ------------------------------------------------------------------
+//  Переменные (var_float / var_bool)
+// ------------------------------------------------------------------
+
+function makeCell(text) {
+    const td = document.createElement('td');
+    td.textContent = text;
+    return td;
+}
+
+function renderVariables(list) {
+    const tbody = document.getElementById('variablesBody');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    // Вкладка управляет только глобальными переменными.
+    const vars = (Array.isArray(list) ? list : [])
+        .filter(v => v.type === 'var_float' || v.type === 'var_bool');
+
+    if (vars.length === 0) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 8;
+        td.className = 'empty-row';
+        td.textContent = 'Переменных нет.';
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+    }
+
+    vars.forEach(v => {
+        const enabled = v.enabled !== false;
+        const tr = document.createElement('tr');
+        if (v.isMocked) tr.classList.add('mocked');
+        if (!enabled) tr.classList.add('disabled');
+
+        tr.appendChild(makeCell(v.id ?? ''));
+        tr.appendChild(makeCell(v.name ?? ''));
+        tr.appendChild(makeCell(v.variable ?? ''));
+        tr.appendChild(makeCell(v.type ?? ''));
+        tr.appendChild(makeCell(enabled ? 'да' : 'нет'));
+
+        const valueTd = document.createElement('td');
+        const valueInput = document.createElement('input');
+        if (v.valueType === 'bool') {
+            valueInput.type = 'checkbox';
+            valueInput.checked = Boolean(v.value);
+        } else {
+            valueInput.type = 'number';
+            valueInput.step = 'any';
+            valueInput.value = (v.valid === false || v.value === null) ? '' : v.value;
+        }
+        valueInput.disabled = !enabled;
+        valueTd.appendChild(valueInput);
+        if (v.unit) {
+            const unit = document.createElement('span');
+            unit.textContent = ` ${v.unit}`;
+            valueTd.appendChild(unit);
+        }
+        tr.appendChild(valueTd);
+
+        tr.appendChild(makeCell(v.isMocked ? 'активен' : '—'));
+
+        const actionsTd = document.createElement('td');
+        actionsTd.className = 'actions';
+
+        const setBtn = document.createElement('button');
+        setBtn.type = 'button';
+        setBtn.textContent = 'Записать';
+        setBtn.disabled = !enabled;
+        setBtn.addEventListener('click', async () => {
+            const value = v.valueType === 'bool' ? valueInput.checked : Number(valueInput.value);
+            if (v.valueType !== 'bool' && valueInput.value === '') {
+                showStatus('Введите значение.', true);
+                return;
+            }
+            const result = await setVariable(v.variable, value);
+            showStatus(result.message, !result.success);
+            if (result.success) await loadVariables();
+        });
+        actionsTd.appendChild(setBtn);
+
+        const mockBtn = document.createElement('button');
+        mockBtn.type = 'button';
+        mockBtn.className = 'secondary';
+        mockBtn.textContent = v.isMocked ? 'Снять мок' : 'Мок';
+        mockBtn.disabled = !enabled;
+        mockBtn.addEventListener('click', async () => {
+            let result;
+            if (v.isMocked) {
+                result = await clearMock(v.variable);
+            } else {
+                const raw = prompt(
+                    `Значение мока для «${v.variable}»:`,
+                    v.valueType === 'bool' ? String(Boolean(v.value)) : String(v.value ?? '')
+                );
+                if (raw === null) return;
+                result = await setMock(v.variable, raw.trim());
+            }
+            showStatus(result.message, !result.success);
+            if (result.success) await loadVariables();
+        });
+        actionsTd.appendChild(mockBtn);
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'danger';
+        delBtn.textContent = 'Удалить';
+        delBtn.addEventListener('click', async () => {
+            if (!confirm(`Удалить переменную «${v.variable}» (${v.id})?`)) return;
+            const result = await deleteObject(v.id);
+            showStatus(result.message, !result.success);
+            if (result.success) await Promise.all([loadVariables(), loadObjects()]);
+        });
+        actionsTd.appendChild(delBtn);
+
+        tr.appendChild(actionsTd);
+        tbody.appendChild(tr);
+    });
+}
+
+async function loadVariables() {
+    const list = await fetchVariables();
+    const tbody = document.getElementById('variablesBody');
+    if (list === null) {
+        if (tbody) {
+            tbody.innerHTML =
+                '<tr><td colspan="8" class="empty-row">Не удалось загрузить переменные.</td></tr>';
+        }
+        return;
+    }
+    renderVariables(list);
+}
+
+// ------------------------------------------------------------------
 //  Сохранение секций конфигурации
 // ------------------------------------------------------------------
 
@@ -129,6 +266,54 @@ async function saveAll() {
 }
 
 // ------------------------------------------------------------------
+//  Добавление переменной
+// ------------------------------------------------------------------
+
+function syncInitialFieldVisibility() {
+    const type = document.getElementById('newVarType')?.value;
+    const isBool = type === 'var_bool';
+    const floatGroup = document.getElementById('initialFloatGroup');
+    const boolGroup = document.getElementById('initialBoolGroup');
+    const unitGroup = document.getElementById('unitGroup');
+    if (floatGroup) floatGroup.style.display = isBool ? 'none' : '';
+    if (boolGroup) boolGroup.style.display = isBool ? '' : 'none';
+    if (unitGroup) unitGroup.style.display = isBool ? 'none' : '';
+}
+
+async function submitAddVariable() {
+    const type = document.getElementById('newVarType')?.value ?? 'var_float';
+    const id = document.getElementById('newVarId')?.value.trim() ?? '';
+    const name = document.getElementById('newVarName')?.value.trim() ?? '';
+    const variable = document.getElementById('newVarVariable')?.value.trim() ?? '';
+    const description = document.getElementById('newVarDescription')?.value.trim() ?? '';
+    const unit = document.getElementById('newVarUnit')?.value.trim() ?? '';
+
+    if (!id || !name || !variable) {
+        showStatus('Заполните ID, имя и переменную.', true);
+        return;
+    }
+
+    const config = { description };
+    if (type === 'var_bool') {
+        config.initial = document.getElementById('newVarInitialBool')?.value === 'true';
+    } else {
+        config.initial = Number(document.getElementById('newVarInitialFloat')?.value ?? 0);
+        config.unit = unit;
+    }
+
+    // Новые переменные создаются активными: выключенные не участвуют в опросе
+    // и не отображались бы в снимке без параметра all=1.
+    const result = await addObject({ id, name, type, variable, enabled: true, config });
+    showStatus(result.message, !result.success);
+
+    if (result.success) {
+        document.getElementById('addVariableForm')?.reset();
+        syncInitialFieldVisibility();
+        await Promise.all([loadVariables(), loadObjects()]);
+    }
+}
+
+// ------------------------------------------------------------------
 //  Инициализация приложения
 // ------------------------------------------------------------------
 
@@ -144,7 +329,8 @@ async function initApp() {
     try {
         const data = await fetchConfig();
         populateForms(data);
-        await loadObjects();
+        await Promise.all([loadObjects(), loadVariables()]);
+        syncInitialFieldVisibility();
         showStatus('Конфигурация загружена.');
     } catch (e) {
         console.error(e);
@@ -180,6 +366,13 @@ document.getElementById('saveAllBtn')?.addEventListener('click', (e) => {
     saveAll();
 });
 
+document.getElementById('addVariableForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitAddVariable();
+});
+
+document.getElementById('newVarType')?.addEventListener('change', syncInitialFieldVisibility);
+
 // Обработка навигации
 document.querySelectorAll('.menu-item').forEach(item => {
     item.addEventListener('click', () => {
@@ -188,6 +381,7 @@ document.querySelectorAll('.menu-item').forEach(item => {
         item.classList.add('active');
         const tab = document.getElementById(item.dataset.tab);
         if (tab) tab.classList.add('active');
+        if (item.dataset.tab === 'variables') loadVariables();
     });
 });
 

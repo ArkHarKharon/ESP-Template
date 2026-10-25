@@ -26,11 +26,30 @@ static bool ncAccum(AsyncWebServerRequest* req,
 
 void NoCodeAPI::registerRoutes(AsyncWebServer& server) {
 
-    // ---- GET /api/nocode/objects --------------------------------
-    server.on("/api/nocode/objects", HTTP_GET,
-        [](AsyncWebServerRequest* req) {
-            req->send(200, "application/json",
-                      ObjectManager::instance().toJSON());
+    // Подмаршруты регистрируются ДО префикса "/api/nocode/objects":
+    // canHandle() совпадает по префиксу, иначе GET-префикс перехватит их.
+
+    // ---- POST /api/nocode/objects/add ---------------------------
+    server.on("/api/nocode/objects/add", HTTP_POST,
+        [](AsyncWebServerRequest*) {}, nullptr,
+        [](AsyncWebServerRequest* req, uint8_t* data, size_t len,
+           size_t index, size_t total) {
+            String body;
+            if (!ncAccum(req, data, len, index, total, body)) return;
+            JsonDocument doc;
+            if (deserializeJson(doc, body) != DeserializationError::Ok ||
+                !doc.is<JsonObject>() ||
+                !doc["id"].is<const char*>() ||
+                !doc["type"].is<const char*>() ||
+                !doc["variable"].is<const char*>()) {
+                req->send(400, "application/json",
+                          R"({"status":"error","msg":"id, type and variable required"})");
+                return;
+            }
+            bool ok = ObjectManager::instance().addObject(body);
+            req->send(ok ? 200 : 409, "application/json",
+                ok ? R"({"status":"ok","msg":"Object added"})"
+                   : R"({"status":"error","msg":"addObject failed - duplicate id/variable, unknown type or invalid config"})");
         });
 
 
@@ -69,13 +88,22 @@ void NoCodeAPI::registerRoutes(AsyncWebServer& server) {
                 ok ? R"({"status":"ok","msg":"Objects replaced"})"
                 : R"({"status":"error","msg":"replaceAll failed - invalid JSON or object creation error"})");
         });
-        
+
+
+    // ---- GET /api/nocode/objects --------------------------------
+    server.on("/api/nocode/objects", HTTP_GET,
+        [](AsyncWebServerRequest* req) {
+            req->send(200, "application/json",
+                      ObjectManager::instance().toJSON());
+        });
+
 
     // ---- GET /api/nocode/variables ------------------------------
     server.on("/api/nocode/variables", HTTP_GET,
         [](AsyncWebServerRequest* req) {
+            const bool all = req->hasParam("all");
             req->send(200, "application/json",
-                      ObjectManager::instance().getVariablesJSON());
+                      ObjectManager::instance().getVariablesJSON(all));
         });
 
     // ---- POST /api/nocode/variables/set -------------------------

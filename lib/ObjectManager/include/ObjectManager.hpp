@@ -58,7 +58,9 @@ public:
     // → нет alloc/dealloc String ключей каждые 500 мс
     void updatePayload(DevicePayload& payload) const;
 
-    String getVariablesJSON() const;
+    // includeDisabled=false — только активные объекты (для телеметрии/снимка).
+    // includeDisabled=true  — все объекты, включая выключенные (для UI-управления).
+    String getVariablesJSON(bool includeDisabled = false) const;
     size_t countEnabled()     const;
 
     // unique_ptr: объект жив пока ObjectManager жив

@@ -1,4 +1,4 @@
-import { CONFIG_SECTIONS } from './config.js';
+import { CONFIG_SECTIONS, ENDPOINTS } from './config.js';
 
 export async function fetchConfig() {
     try {
@@ -39,4 +39,61 @@ export async function saveConfig(endpoint, data) {
         console.error('Save error:', error);
         return { success: false, message: 'Ошибка сети при сохранении.' };
     }
+}
+
+// ------------------------------------------------------------------
+//  NoCode API: объекты и переменные
+// ------------------------------------------------------------------
+
+async function requestJson(endpoint, options = {}) {
+    try {
+        const response = await fetch(endpoint, options);
+        let payload = null;
+        try { payload = await response.json(); } catch { /* тело может быть пустым */ }
+
+        if (response.ok) {
+            return { success: true, data: payload, message: payload?.msg || 'Готово.' };
+        }
+        return {
+            success: false,
+            data: payload,
+            message: payload?.msg || `Ошибка. Статус: ${response.status}`
+        };
+    } catch (error) {
+        console.error(`Request error (${endpoint}):`, error);
+        return { success: false, message: 'Ошибка сети.' };
+    }
+}
+
+function postJson(endpoint, data) {
+    return requestJson(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+    });
+}
+
+export async function fetchVariables() {
+    const result = await requestJson(ENDPOINTS.getVariables);
+    return result.success && Array.isArray(result.data) ? result.data : null;
+}
+
+export function setVariable(variable, value) {
+    return postJson(ENDPOINTS.setVariable, { variable, value });
+}
+
+export function addObject(object) {
+    return postJson(ENDPOINTS.addObject, object);
+}
+
+export function deleteObject(id) {
+    return postJson(ENDPOINTS.deleteObject, { id });
+}
+
+export function setMock(variable, value) {
+    return postJson(ENDPOINTS.setMock, { key: variable, value: String(value) });
+}
+
+export function clearMock(variable) {
+    return postJson(ENDPOINTS.clearMock, { key: variable });
 }

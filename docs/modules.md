@@ -56,6 +56,7 @@ reg.registerType("var_bool", [](JsonObjectConst s) { return (AbstractDeviceObjec
 | Модуль | Назначение | ReadMe |
 |---|---|---|
 | DevicePayload | Контейнер «ключ → значение», `gSharedPayload` | [ReadMe](../lib/DevicePayload/ReadMe.md) |
+| — | Сквозной поток данных (сбор → снимок → отправка) | [data-pipeline.md](data-pipeline.md) |
 | Transports | `ITransport`, `HttpTransport` | описан здесь |
 | PayloadSerializers | Зарезервировано под сериализаторы; сейчас пусто | — |
 

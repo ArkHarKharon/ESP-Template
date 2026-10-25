@@ -53,6 +53,8 @@ struct PayloadEntry {
 2. Под `gPayloadMutex` снимок копируется в `gSharedPayload`.
 3. `httpTelemetryTask` или `TransportAPI` читает снимок и передаёт его в `HttpTransport`.
 4. `HttpTransport` сериализует payload и отправляет POST на настроенные серверы.
+Сквозное описание конвейера с ограничениями — в [docs/data-pipeline.md](../../docs/data-pipeline.md).
+
 
 ---
 

@@ -2,7 +2,7 @@
 #include <ESPAsyncWebServer.h>
 
 // /api/nocode/objects         GET    — список объектов
-// /api/nocode/objects         POST   — добавить объект (JSON)
+// /api/nocode/objects/add     POST   — добавить объект (JSON)
 // /api/nocode/objects/delete  POST   — удалить {id}
 // /api/nocode/variables       GET    — все текущие значения
 // /api/nocode/variables/set   POST   — setGlobalFloat/Bool

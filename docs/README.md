@@ -9,6 +9,7 @@
 | Документ | О чём |
 |---|---|
 | [architecture.md](architecture.md) | Архитектура, порядок загрузки, задачи, потоки данных, память и синхронизация |
+| [data-pipeline.md](data-pipeline.md) | Конвейер данных: сбор состояния, снимок `DevicePayload`, моки, отправка, ограничения |
 | [modules.md](modules.md) | Карта модулей `lib/` и ссылки на их ReadMe |
 | [api.md](api.md) | HTTP API: маршруты, параметры, тела запросов и ответы |
 | [configuration.md](configuration.md) | Секции конфигурации, `objects.json`, версионирование, хранение в NVS/LittleFS |

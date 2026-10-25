@@ -8,6 +8,13 @@ export const ENDPOINTS = {
     // Объекты не являются секцией конфига: читаются и заменяются через NoCodeAPI.
     getObjects:       '/api/nocode/objects',
     replaceObjects:   '/api/nocode/objects/replace',
+    addObject:        '/api/nocode/objects/add',
+    deleteObject:     '/api/nocode/objects/delete',
+    // all=1 — включая выключенные объекты, чтобы ими можно было управлять из UI
+    getVariables:     '/api/nocode/variables?all=1',
+    setVariable:      '/api/nocode/variables/set',
+    setMock:          '/api/testing/mock',
+    clearMock:        '/api/testing/mock/clear',
     restart:          '/api/system/restart'
 };
 

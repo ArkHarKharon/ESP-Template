@@ -108,3 +108,148 @@ body {
 .hamburger {
     display: none;
 }
+
+/* --- Вкладка «Переменные» -------------------------------------- */
+
+.hint {
+    color: #666;
+    font-size: 14px;
+    max-width: 900px;
+}
+
+.table-wrap {
+    overflow-x: auto;
+    margin-bottom: 20px;
+}
+
+.var-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: #fff;
+    font-size: 14px;
+}
+
+.var-table th,
+.var-table td {
+    border: 1px solid #ddd;
+    padding: 8px;
+    text-align: left;
+    vertical-align: middle;
+}
+
+.var-table th {
+    background: #f0f0f0;
+    white-space: nowrap;
+}
+
+.var-table tr.mocked {
+    background: #fff8e1;
+}
+
+.var-table tr.disabled {
+    opacity: 0.55;
+}
+
+.var-table button:disabled,
+.var-table input:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.var-table .empty-row {
+    text-align: center;
+    color: #888;
+}
+
+.var-table input[type="number"],
+.var-table input[type="text"] {
+    width: 110px;
+    padding: 4px;
+    box-sizing: border-box;
+}
+
+.var-table .actions {
+    white-space: nowrap;
+}
+
+.var-table button {
+    margin: 2px 4px 2px 0;
+    padding: 4px 8px;
+    border: none;
+    border-radius: 3px;
+    cursor: pointer;
+    background: #3498db;
+    color: #fff;
+    font-size: 13px;
+}
+
+.var-table button.danger {
+    background: #c0392b;
+}
+
+.var-table button.secondary {
+    background: #7f8c8d;
+}
+
+.inline-form {
+    max-width: 900px;
+    background: #fff;
+    padding: 16px;
+    border-radius: 4px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.form-group select {
+    width: 100%;
+    padding: 8px;
+    box-sizing: border-box;
+}
+
+.checkbox-group label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.checkbox-group input[type="checkbox"] {
+    width: auto;
+}
+
+.primary-btn {
+    padding: 10px 20px;
+    background: #27ae60;
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+@media (max-width: 768px) {
+    .menu {
+        position: static;
+        width: auto;
+        height: auto;
+        box-shadow: none;
+        padding: 10px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        align-items: center;
+    }
+
+    .menu h2,
+    .menu .logo {
+        width: 100%;
+    }
+
+    .content {
+        margin-left: 0;
+        padding: 10px;
+    }
+
+    .save-all-btn {
+        bottom: 10px;
+        right: 10px;
+    }
+}
+

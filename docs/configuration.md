@@ -27,7 +27,10 @@
 ```
 
 - `sendPayloadMode`: 0 = HTTP.
-- `isOverridePayloadMode`: включает чтение `/config/overridedPayload.json`.
+- `isOverridePayloadMode`: флаг режима подмены телеметрии. Файл и API для
+  `/config/overridedPayload.json` реализованы, но в текущей прошивке
+  `getOverridedPayload()` не вызывается из задач отправки — см.
+  [data-pipeline.md](data-pipeline.md), раздел 5.
 
 ### wifi
 

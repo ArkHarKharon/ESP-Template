@@ -82,6 +82,7 @@
 | Метод | Маршрут | Назначение |
 |---|---|---|
 | GET | `/api/nocode/objects` | Все объекты с конфигурацией |
+| POST | `/api/nocode/objects/add` | Добавить объект (JSON) |
 | POST | `/api/nocode/objects/delete` | Удалить объект по `id` |
 | POST | `/api/nocode/objects/replace` | Полностью заменить набор объектов |
 | GET | `/api/nocode/variables` | Снимок значений переменных |
@@ -89,10 +90,28 @@
 | GET | `/api/nocode/object-types` | Зарегистрированные типы |
 
 ### GET /api/nocode/objects
+### POST /api/nocode/objects/add
 
-Возвращает массив объектов в том же формате, что и `objects.json`.
+Тело — один объект в формате `objects.json`:
+
+```json
+{
+  "id": "temp2",
+  "name": "Second Sensor",
+  "type": "var_float",
+  "variable": "temperature2",
+  "enabled": true,
+  "config": { "initial": 0.0, "unit": "C", "description": "Second float variable" }
+}
+```
+
+Ответ: `200 {"status":"ok","msg":"Object added"}`. Если `id`/`variable` уже существуют,
+тип не зарегистрирован или конфигурация некорректна — `409` с описанием ошибки.
+Добавленный объект сохраняется в `/config/objects.json`.
 
 ### POST /api/nocode/objects/delete
+
+Тело — идентификатор объекта:
 
 ```json
 { "id": "relay1" }
@@ -121,6 +140,11 @@
 
 ### GET /api/nocode/variables
 
+По умолчанию возвращаются только включённые объекты (`enabled: true`).
+С параметром `?all=1` возвращаются все объекты, включая выключенные — это
+использует вкладка «Переменные» для управления. Каждый элемент содержит поле
+`enabled`.
+
 Пример ответа:
 
 ```json
@@ -130,6 +154,7 @@
     "variable": "relay1",
     "name": "Test Relay",
     "type": "relay",
+    "enabled": true,
     "isMocked": false,
     "valueType": "bool",
     "value": false
@@ -139,6 +164,7 @@
     "variable": "temperature",
     "name": "Test Sensor",
     "type": "var_float",
+    "enabled": true,
     "isMocked": false,
     "valueType": "float",
     "value": "25.00",

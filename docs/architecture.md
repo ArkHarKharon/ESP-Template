@@ -84,6 +84,8 @@ gSharedPayload ──► httpTelemetryTask ──► HttpTransport ──► POS
 - `HttpTransport` сериализует payload в JSON и отправляет на каждый сервер из `AppConfig::integrations.servers`.
 - Ручная отправка доступна через `POST /api/transport/send`.
 
+Детальное описание этапов, моков и текущих ограничений — в [data-pipeline.md](data-pipeline.md).
+
 ## 6. HTTP-слой
 
 - `HttpServer` владеет единственным `AsyncWebServer` на порту 80.

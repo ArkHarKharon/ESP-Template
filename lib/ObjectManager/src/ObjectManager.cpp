@@ -448,6 +448,7 @@ _objects.erase(it);
             _floatValues.erase(var);
             _boolValues .erase(var);
             _validFlags .erase(var);
+            _mocks      .erase(var);
             unlock();
         }
         _rawJSON = toJSON();
@@ -487,17 +488,18 @@ AbstractDeviceObject* ObjectManager::getObject(const String& variable) const {
 // ================================================================== //
 //  Variables snapshot (для API)                                      //
 // ================================================================== //
-String ObjectManager::getVariablesJSON() const {
+String ObjectManager::getVariablesJSON(bool includeDisabled) const {
     JsonDocument doc;
     JsonArray arr = doc.to<JsonArray>();
 
     for (const auto& obj : _objects) {
-        if (!obj->enabled()) continue;
+        if (!includeDisabled && !obj->enabled()) continue;
         JsonObject v = arr.add<JsonObject>();
         v["id"]       = obj->id();
         v["variable"] = obj->variable();
         v["name"]     = obj->name();
         v["type"]     = obj->typeName();
+        v["enabled"]  = obj->enabled();
 
         const String& tn     = obj->typeName();
         const String& varKey = obj->variable();
