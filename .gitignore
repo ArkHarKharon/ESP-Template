@@ -18,6 +18,7 @@ frontend/package-lock.json
 
 # Ignore build outputs and logs
 /bin/
+/tmp/
 *.log
 *.log.*
 build.log
