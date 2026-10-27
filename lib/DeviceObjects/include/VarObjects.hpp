@@ -39,6 +39,8 @@ public:
     }
 
     bool writeFloat(float v) override { _value = v; return true; }
+    bool writable() const override { return true; }
+    bool setEnabled(bool v) override { _enabled = v; return true; }
 
     const String& id()       const override { return _id;       }
     const String& name()     const override { return _name;     }
@@ -94,6 +96,8 @@ public:
     }
 
     bool writeBool(bool v) override { _value = v; return true; }
+    bool writable() const override { return true; }
+    bool setEnabled(bool v) override { _enabled = v; return true; }
 
     const String& id()       const override { return _id;       }
     const String& name()     const override { return _name;     }

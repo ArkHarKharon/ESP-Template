@@ -37,6 +37,13 @@ public:
     // Вызывается из ObjectManager::setRelay().
     bool writeBool(bool state) override;
 
+    // Реле принимает запись через API (set → writeBool → GPIO).
+    bool writable() const override { return true; }
+
+    // Переключение флага enabled. Состояние GPIO не меняется:
+    // выключить можно только обесточенное реле (проверка в ObjectManager).
+    bool setEnabled(bool v) override { _enabled = v; return true; }
+
     bool          currentState() const { return _state; }
 
     const String& id()       const override { return _id;       }

@@ -58,6 +58,19 @@ public:
     virtual bool writeFloat(float v) { (void)v; return false; }
     virtual bool writeBool (bool  v) { (void)v; return false; }
 
+    // writable() — capability-флаг: принимает ли объект запись через set.
+    // По умолчанию false (датчики и прочие read-only объекты).
+    // VarFloat/VarBool/Relay переопределяют на true.
+    // Используется в ObjectManager::getVariablesJSON (поле "writable")
+    // и в ObjectsAPI для выбора кода ответа 403 вместо 404.
+    virtual bool writable() const { return false; }
+
+    // setEnabled() — переключение участия объекта в пайплайне без пересоздания.
+    // По умолчанию не поддерживается (false): новый тип объекта должен явно
+    // переопределить метод, если его нужно включать/выключать из UI.
+    // Сохранение в objects.json и обновление кэша делает ObjectManager.
+    virtual bool setEnabled(bool v) { (void)v; return false; }
+
     // ---- Метаданные --------------------------------------------------
     virtual const String& id()       const = 0;
     virtual const String& name()     const = 0;

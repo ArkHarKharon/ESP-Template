@@ -33,7 +33,7 @@
 - Обработчик есть у каждой формы и у общей кнопки «Сохранить»; результат
   отправки показывается в статус-тосте.
 - Объекты загружаются через `GET /api/nocode/objects` в блок `objectsJson`
-  (`frontend/src/config.js` приведён к фактическому endpoint NoCodeAPI).
+  (`frontend/src/config.js` приведён к фактическому endpoint ObjectsAPI).
 - В production-сборке Vite имена локальных функций минифицируются, поэтому
   поиск по имени `populateForms` в `bundle.js` не показателен; критерий —
   отдача актуального бандла (5526 байт) и работоспособность API-вызовов.
@@ -81,8 +81,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\api_smoke_test.ps1 -BaseUrl h
 | SystemAPI | `GET /api/system/status` | 200, uptime 200 с, freeHeap 229 664 Б, flash 16 МБ, CPU 240 МГц, Wi-Fi connected |
 | LittleFS | `GET /api/system/files` | 200, 7 файлов (bundle/index/style + gz, config) |
 | Config API | wifi, device, timeouts, integrations, hardware | 200; неизвестная секция — 200 `{"status":"error"}` |
-| NoCodeAPI | objects, object-types, variables | 200; 2 объекта, 3 типа, значения и `isMocked` корректны |
-| NoCodeAPI (запись) | `POST /api/nocode/variables/set` | 200 для `relay1=true` и `temperature=42.5`, значения подтверждены чтением |
+| ObjectsAPI | objects, object-types, variables | 200; 2 объекта, 3 типа, значения и `isMocked` корректны |
+| ObjectsAPI (запись) | `POST /api/nocode/variables/set` | 200 для `relay1=true` и `temperature=42.5`, значения подтверждены чтением |
 | TestingAPI | mock / clear, override mode, override payload | 200; mock 99.9 применён и снят; файл подмены 404 → запись → чтение `{"temperature":12.3}` |
 | TransportAPI | `POST /api/transport/send` | 503 `transport unavailable or failed` — ожидаемо без настроенного сервера |
 | Маршрутизация | `GET /api/does-not-exist` | 404 `api route not found` |
@@ -153,3 +153,29 @@ powershell -ExecutionPolicy Bypass -File .\scripts\api_smoke_test.ps1 -BaseUrl h
 Оболочка принудительно прерывает команды примерно через 30 с. `upload` и `uploadfs`
 запускались в фоне с записью в лог и опросом статуса; это ограничение инструмента,
 а не дефект прошивки.
+
+## 8. Проверка включения/выключения объектов (2026-10-27)
+
+Проверена возможность `POST /api/nocode/objects/enable` — точечное управление флагом
+`enabled` без пересоздания набора объектов. Версия прошивки и ФС —
+`27.10.2026.15.29`: сборка FW — 22.67 с, FS — 7.31 с; `upload` и `uploadfs` по COM5 —
+`SUCCESS` (35.09 и 40.25 с).
+
+| Сценарий | Результат |
+|---|---|
+| Выключить `temp1` (`var_float`) | `200 {"status":"ok","enabled":false}` |
+| Включить `temp1` обратно | `200 {"status":"ok","enabled":true}` |
+| Выключить `relay1`, когда значение `true` | `409 relay is on; turn it off before disabling` |
+| Выключить `relay1` после `value=false` | `200`, объект скрыт из `GET /variables` без `?all=1` |
+| Включить `relay1` обратно | `200`, объект снова в телеметрии |
+| Несуществующий `id` | `404 object not found` |
+| Тело без `enabled` | `400 id and enabled (bool) required` |
+
+Smoke-тест API после изменений — `PASS=30 FAIL=0`
+(`api_smoke_test_20261027_153959.log`). Состояние восстановлено: `relay1` и `temp1`
+включены, `relay1=false`, `temperature=25.0`.
+
+Замечание: при параллельном выполнении нескольких HTTP-запросов в одном батче
+оболочка запускает их одновременно, поэтому `GET` может прочитать состояние до
+завершения предшествующего `POST`. Это не дефект прошивки — при последовательных
+запросах состояние согласовано.

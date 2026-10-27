@@ -6,7 +6,7 @@
 #include <LittleFS.h>
 #include <Wire.h>
 
-#include "HardwarePins.hpp"
+#include "BoardPins.hpp"
 #include "NVSStorage.hpp"
 #include "AppConfig.hpp"
 #include "WiFiManager.hpp"
@@ -16,12 +16,13 @@
 #include "ObjectManager.hpp"
 #include "ObjectRegistry.hpp"
 #include "RelayObject.hpp"
-#include "VarObject.hpp"
+#include "VarObjects.hpp"
 #include "DevicePayload.hpp"
 #include "HttpTransport.hpp"
 
 // Глобальные объекты синхронизации
-SemaphoreHandle_t gWifiSendTrigger = nullptr;
+SemaphoreHandle_t gWifiSendTrigger  = nullptr;
+SemaphoreHandle_t gObjectReadTrigger = nullptr;
 
 static void registerObjectTypes() {
     auto& reg = ObjectRegistry::instance();
@@ -41,10 +42,12 @@ void setup() {
     digitalWrite(LED_BUILTIN, LOW);
 
     // ---- Семафоры -----------------------------------------------
-    gPayloadMutex    = xSemaphoreCreateMutex();
-    gWifiSendTrigger = xSemaphoreCreateBinary();
+    gPayloadMutex     = xSemaphoreCreateMutex();
+    gWifiSendTrigger  = xSemaphoreCreateBinary();
+    gObjectReadTrigger = xSemaphoreCreateBinary();
     configASSERT(gPayloadMutex);
     configASSERT(gWifiSendTrigger);
+    configASSERT(gObjectReadTrigger);
 
     // ---- I2C ----------------------------------------------------
     if (Wire1.begin(WIRE1_SDA, WIRE1_SCL)) {

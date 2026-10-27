@@ -48,6 +48,12 @@ public:
     static void httpTelemetryTask(void* pvParams); // core 0
     static void netCheckTask    (void* pvParams);  // core 0
 
+    // Немедленный опрос объектов + отправка телеметрии.
+    // Вызывать из API после успешного изменения данных/моков.
+    static void requestDataUpdate();
+    // Только разбудить httpTelemetryTask (gSharedPayload уже актуален).
+    static void requestSend();
+
 private:
     std::map<std::string, TaskHandle_t> _tasks;
     std::vector<TaskHandle_t> _suspendedTasks;
@@ -57,3 +63,5 @@ extern RTOSManager rtosManager;
 
 // Семафоры для триггерной отправки
 extern SemaphoreHandle_t gWifiSendTrigger;
+// Триггер немедленного цикла objectReadTask (readAll + rebuild/update payload)
+extern SemaphoreHandle_t gObjectReadTrigger;

@@ -1,6 +1,6 @@
 import {
     fetchConfig, saveConfig, fetchVariables, setVariable,
-    addObject, deleteObject, setMock, clearMock
+    addObject, deleteObject, enableObject, setMock, clearMock
 } from './api.js';
 import { ENDPOINTS } from './config.js';
 
@@ -14,7 +14,7 @@ function setValue(id, value) {
     el.value = value;
 }
 
-function showStatus(message, isError = false) {
+function showStatus(message, isError = false, isWarning = false) {
     let toast = document.getElementById('appStatus');
     if (!toast) {
         toast = document.createElement('div');
@@ -26,7 +26,7 @@ function showStatus(message, isError = false) {
         document.body.appendChild(toast);
     }
     toast.textContent = message;
-    toast.style.background = isError ? '#c0392b' : '#27ae60';
+    toast.style.background = isError ? '#c0392b' : (isWarning ? '#b7791f' : '#27ae60');
     toast.style.opacity = '1';
     clearTimeout(toast._hideTimer);
     toast._hideTimer = setTimeout(() => { toast.style.opacity = '0'; }, 4000);
@@ -93,6 +93,26 @@ function makeCell(text) {
     return td;
 }
 
+// Значение, которое видят потребители (с учётом мока).
+function formatValue(v) {
+    if (v.valueType === 'bool') {
+        if (v.value === null || v.value === undefined) return '— нет данных';
+        return v.value ? 'true' : 'false';
+    }
+    if (v.valid === false || v.value === null || v.value === undefined) return '— нет данных';
+    return String(v.value);
+}
+
+// Действительное значение объекта без маски мока.
+function formatRaw(v) {
+    if (v.valueType === 'bool') {
+        if (v.rawValue === null || v.rawValue === undefined) return '— нет данных';
+        return v.rawValue ? 'true' : 'false';
+    }
+    if (v.rawValid === false || v.rawValue === null || v.rawValue === undefined) return '— нет данных';
+    return String(v.rawValue);
+}
+
 function renderVariables(list) {
     const tbody = document.getElementById('variablesBody');
     if (!tbody) return;
@@ -100,12 +120,12 @@ function renderVariables(list) {
 
     // Вкладка управляет только глобальными переменными.
     const vars = (Array.isArray(list) ? list : [])
-        .filter(v => v.type === 'var_float' || v.type === 'var_bool');
+        .filter(v => v.type === 'var_float' || v.type === 'var_bool' || v.type === 'relay');
 
     if (vars.length === 0) {
         const tr = document.createElement('tr');
         const td = document.createElement('td');
-        td.colSpan = 8;
+        td.colSpan = 9;
         td.className = 'empty-row';
         td.textContent = 'Переменных нет.';
         tr.appendChild(td);
@@ -123,47 +143,98 @@ function renderVariables(list) {
         tr.appendChild(makeCell(v.name ?? ''));
         tr.appendChild(makeCell(v.variable ?? ''));
         tr.appendChild(makeCell(v.type ?? ''));
-        tr.appendChild(makeCell(enabled ? 'да' : 'нет'));
 
+        // «Вкл.» — чекбокс: участие объекта в опросе, телеметрии и управлении.
+        // Сам чекбокс остаётся активным, чтобы выключенный объект можно было вернуть.
+        const enabledTd = document.createElement('td');
+        const enabledBox = document.createElement('input');
+        enabledBox.type = 'checkbox';
+        enabledBox.checked = enabled;
+        enabledBox.title = 'Участие объекта в опросе, телеметрии и управлении';
+        enabledBox.addEventListener('change', async () => {
+            const next = enabledBox.checked;
+            enabledBox.disabled = true;
+            const result = await enableObject(v.id, next);
+            if (result.success) {
+                showStatus(next ? 'Объект включён.' : 'Объект выключен.');
+                await Promise.all([loadVariables(), loadObjects()]);
+            } else {
+                enabledBox.checked = enabled;   // откат при отказе (например, реле включено)
+                enabledBox.disabled = false;
+                showStatus(result.message, true);
+            }
+        });
+        enabledTd.appendChild(enabledBox);
+        tr.appendChild(enabledTd);
+
+        // «Значение» — только для чтения: то, что видят потребители (с учётом мока).
         const valueTd = document.createElement('td');
-        const valueInput = document.createElement('input');
-        if (v.valueType === 'bool') {
-            valueInput.type = 'checkbox';
-            valueInput.checked = Boolean(v.value);
-        } else {
-            valueInput.type = 'number';
-            valueInput.step = 'any';
-            valueInput.value = (v.valid === false || v.value === null) ? '' : v.value;
-        }
-        valueInput.disabled = !enabled;
-        valueTd.appendChild(valueInput);
+        const valueText = document.createElement('span');
+        valueText.className = 'value-text';
+        valueText.textContent = formatValue(v);
+        valueTd.appendChild(valueText);
         if (v.unit) {
             const unit = document.createElement('span');
+            unit.className = 'value-unit';
             unit.textContent = ` ${v.unit}`;
             valueTd.appendChild(unit);
         }
+        if (v.isMocked) {
+            const badge = document.createElement('span');
+            badge.className = 'badge mock';
+            badge.textContent = 'мок';
+            valueTd.appendChild(badge);
+            const raw = document.createElement('div');
+            raw.className = 'raw';
+            raw.textContent = `факт: ${formatRaw(v)}`;
+            valueTd.appendChild(raw);
+        }
         tr.appendChild(valueTd);
+
+        // «Задание» — управление только для объектов, принимающих запись.
+        const cmdTd = document.createElement('td');
+        cmdTd.className = 'cmd';
+        if (v.writable) {
+            const valueInput = document.createElement('input');
+            if (v.valueType === 'bool') {
+                valueInput.type = 'checkbox';
+                valueInput.checked = v.rawValue === true;
+            } else {
+                valueInput.type = 'number';
+                valueInput.step = 'any';
+                valueInput.value = (v.rawValid === false || v.rawValue === null) ? '' : v.rawValue;
+            }
+            valueInput.disabled = !enabled;
+            cmdTd.appendChild(valueInput);
+
+            const setBtn = document.createElement('button');
+            setBtn.type = 'button';
+            setBtn.textContent = 'Записать';
+            setBtn.disabled = !enabled;
+            setBtn.addEventListener('click', async () => {
+                const value = v.valueType === 'bool' ? valueInput.checked : Number(valueInput.value);
+                if (v.valueType !== 'bool' && valueInput.value === '') {
+                    showStatus('Введите значение.', true);
+                    return;
+                }
+                const result = await setVariable(v.variable, value);
+                if (result.success && v.isMocked) {
+                    showStatus('Записано в объект, но скрыто моком. Снимите мок, чтобы увидеть факт.', false, true);
+                } else {
+                    showStatus(result.message, !result.success);
+                }
+                if (result.success) await loadVariables();
+            });
+            cmdTd.appendChild(setBtn);
+        } else {
+            cmdTd.textContent = '—';
+        }
+        tr.appendChild(cmdTd);
 
         tr.appendChild(makeCell(v.isMocked ? 'активен' : '—'));
 
         const actionsTd = document.createElement('td');
         actionsTd.className = 'actions';
-
-        const setBtn = document.createElement('button');
-        setBtn.type = 'button';
-        setBtn.textContent = 'Записать';
-        setBtn.disabled = !enabled;
-        setBtn.addEventListener('click', async () => {
-            const value = v.valueType === 'bool' ? valueInput.checked : Number(valueInput.value);
-            if (v.valueType !== 'bool' && valueInput.value === '') {
-                showStatus('Введите значение.', true);
-                return;
-            }
-            const result = await setVariable(v.variable, value);
-            showStatus(result.message, !result.success);
-            if (result.success) await loadVariables();
-        });
-        actionsTd.appendChild(setBtn);
 
         const mockBtn = document.createElement('button');
         mockBtn.type = 'button';
@@ -205,12 +276,24 @@ function renderVariables(list) {
 }
 
 async function loadVariables() {
-    const list = await fetchVariables();
     const tbody = document.getElementById('variablesBody');
+    const list = await fetchVariables();
     if (list === null) {
         if (tbody) {
-            tbody.innerHTML =
-                '<tr><td colspan="8" class="empty-row">Не удалось загрузить переменные.</td></tr>';
+            tbody.innerHTML = '';
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 9;
+            td.className = 'empty-row';
+            td.textContent = 'Не удалось загрузить переменные. ';
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'secondary';
+            retry.textContent = 'Повторить';
+            retry.addEventListener('click', () => { loadVariables(); });
+            td.appendChild(retry);
+            tr.appendChild(td);
+            tbody.appendChild(tr);
         }
         return;
     }

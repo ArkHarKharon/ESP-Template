@@ -3,7 +3,7 @@
     Smoke-тест HTTP API шаблона Device Template.
 
 .DESCRIPTION
-    Последовательно проверяет SystemAPI, NoCodeAPI, TestingAPI и TransportAPI.
+    Последовательно проверяет SystemAPI, ObjectsAPI, TestingAPI и TransportAPI.
     Пишет отчёт в консоль и в лог-файл. Скрипт можно запускать с любого ПК,
     который видит плату по сети.
 

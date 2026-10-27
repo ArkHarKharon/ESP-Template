@@ -55,8 +55,9 @@
 
 - Исходный код: `frontend/src/`, сборка Vite → `data/`.
 - Ассеты сжимаются в `.gz` скриптом `gzip_data.py` после `npm run build`.
-- Вкладки: Общее, Wi-Fi, Задержки, Интеграции, Объекты.
-- API-вызовы через `frontend/src/config.js`.
+- Вкладки: Общее, Wi-Fi, Задержки, Интеграции, Объекты, Переменные.
+- API-вызовы через `frontend/src/config.js` (маршруты) и `frontend/src/api.js`
+  (`fetchWithTimeout`, обёртки над `fetch`).
 
 ## 7. Ограничения
 

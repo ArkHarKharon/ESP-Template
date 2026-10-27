@@ -6,7 +6,7 @@
     "variable": "relay1",
     "enabled": true,
     "config": {
-      "pin": 25,
+      "pin": 5,
       "active_level": "LOW",
       "initial_state": false
     }

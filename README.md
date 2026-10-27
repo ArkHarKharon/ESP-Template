@@ -10,14 +10,14 @@
 
 ## Что внутри
 
-- **Инфраструктура**: `HardwarePins`, `NVSStorage`, `AppConfig`, `DebugManager`.
+- **Инфраструктура**: `BoardPins`, `NVSStorage`, `AppConfig`, `FlashDebug`.
 - **Сеть**: `WiFiManager`, `HttpServer` (ESPAsyncWebServer).
-- **Объектная модель**: `ObjectManager`, `Objects` (`AbstractDeviceObject`, `ObjectRegistry`, `RelayObject`, `VarObject`), `DevicePayload`.
+- **Объектная модель**: `ObjectManager`, `DeviceObjects` (`AbstractDeviceObject`, `ObjectRegistry`, `RelayObject`, `VarFloatObject`, `VarBoolObject`), `DevicePayload`.
 - **Транспорт**: `ITransport`, `HttpTransport`.
 - **Задачи**: `RTOSManager` (FreeRTOS), `OledManager`, `DeepSleepManager`.
 - **API**: `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI`.
 - **Сборка**: `platformio.ini`, `boards/`, `variants/`, `scripts/` (патчи, gzip, копирование бинарников).
-- **Frontend**: каркас на Vite (Vanilla JS) с демонстрационной вкладкой.
+- **Frontend**: каркас на Vite (Vanilla JS); вкладки «Объекты» и «Переменные», включение/выключение объектов из UI.
 - **Данные**: `data/config/objects.json` (пример: реле + датчик), `data/config/version.json`.
 - **Документация**: `docs/` (архитектура, API, конфигурация, разработка, расширение, диагностика) и `memory-bank/` (контекст разработки шаблона).
 
@@ -87,7 +87,7 @@
 - [ ] Задать имя устройства при первом запуске через веб-интерфейс (сохраняется в NVS и `/config/device.json`).
 - [ ] Подключить WiFi через веб-интерфейс (сохраняется в NVS и `/config/wifi.json`).
 - [ ] Настроить интеграции через веб-интерфейс (сохраняется в NVS и `/config/integrations.json`).
-- [ ] Проверить пины в `lib/HardwarePins/include/HardwarePins.hpp`.
+- [ ] Проверить пины в `lib/BoardPins/include/BoardPins.hpp`.
 - [ ] Обновить `data/config/objects.json` под свои объекты.
 - [ ] Собрать frontend (`npm run build`) и прошить прошивку + ФС.
 - [ ] Проверить старт AP + веб-интерфейс и API.

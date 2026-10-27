@@ -4,10 +4,10 @@
 
 ### Шаг 1. Создать класс
 
-Добавьте заголовок и реализацию в `lib/Objects`:
+Добавьте заголовок и реализацию в `lib/DeviceObjects`:
 
 ```cpp
-// lib/Objects/include/MySensorObject.hpp
+// lib/DeviceObjects/include/MySensorObject.hpp
 #pragma once
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -27,6 +27,9 @@ public:
     const String& name()     const override { return _name; }
     const String& variable() const override { return _variable; }
     bool          enabled()  const override { return _enabled; }
+    // Необязательно: разрешает включение/выключение объекта из UI и API.
+    // Без override POST /api/nocode/objects/enable вернёт 400.
+    bool          setEnabled(bool v) override { _enabled = v; return true; }
     String        typeName() const override { return "my_sensor"; }
     String        unit()     const override { return _unit; }
 
@@ -41,6 +44,9 @@ private:
 
 Реализуйте `begin()` (инициализация пина/шины), `read()` (опрос),
 `readValues()` (запись в кэш) и `toJSON()` (сериализация конфигурации).
+
+`setEnabled()` нужен только если объект должен переключаться из UI/API; без него
+объект остаётся доступным только для чтения и всегда включённым.
 
 ### Шаг 2. Зарегистрировать тип
 

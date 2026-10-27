@@ -5,7 +5,7 @@
 #include "WiFiManager.hpp"
 #include "OledManager.hpp"
 #include "AppConfig.hpp"
-#include "HardwarePins.hpp"
+#include "BoardPins.hpp"
 
 RTOSManager rtosManager;
 
@@ -61,18 +61,49 @@ void RTOSManager::resumeAllTasks() {
     _suspendedTasks.clear();
 }
 
+void RTOSManager::requestDataUpdate() {
+    if (gObjectReadTrigger) xSemaphoreGive(gObjectReadTrigger);
+}
+
+void RTOSManager::requestSend() {
+    if (gWifiSendTrigger) xSemaphoreGive(gWifiSendTrigger);
+}
+
 // ================================================================== //
 //  objectReadTask  (core 1)                                          //
 // ================================================================== //
 void RTOSManager::objectReadTask(void* pvParams) {
     static size_t lastObjectCount = 0;
+    static bool lastOverrideMode = false;
+    bool immediateRequest = true;   // первый проход — публикуем и отправляем сразу
     for (;;) {
         if (goingToSleep) { vTaskDelay(portMAX_DELAY); }
 
-        DevicePayload snap;
+        // 1. Снять реальные значения датчиков в кэш ObjectManager.
         auto& om = ObjectManager::instance();
+        om.readAll();
+
+        // 2. Источник данных: режим подмены (overridedPayload.json) или живые объекты.
+        DevicePayload snap;
         const size_t currentCount = om.countEnabled();
-        if (currentCount != lastObjectCount) {
+        const bool structureDirty = om.consumeStructureDirty();
+        const bool overrideMode = AppConfig::instance().device.isOverridePayloadMode;
+        const bool overrideChanged = (overrideMode != lastOverrideMode);
+        lastOverrideMode = overrideMode;
+
+        // Изменилась ли структура/режим payload. Значения датчиков обновляются
+        // в updatePayload() и уходят по периодическому интервалу httpTelemetryTask.
+        const bool payloadChanged = structureDirty || (currentCount != lastObjectCount) || overrideChanged;
+
+        if (overrideMode) {
+            snap = DevicePayload::getOverridedPayload();
+            // Если файла нет — fallback на живые данные, чтобы не отправлять пустоту.
+            if (snap.size() == 0) {
+                snap.clear();
+                om.toPayload(snap);
+            }
+            lastObjectCount = currentCount;
+        } else if (structureDirty || currentCount != lastObjectCount) {
             snap.clear();
             om.toPayload(snap);
             lastObjectCount = currentCount;
@@ -80,10 +111,17 @@ void RTOSManager::objectReadTask(void* pvParams) {
             om.updatePayload(snap);
         }
 
+        // 3. Публикация снапшота и немедленный триггер отправки.
+        bool published = false;
         if (xSemaphoreTake(gPayloadMutex, pdMS_TO_TICKS(20)) == pdTRUE) {
             gSharedPayload = snap;
             xSemaphoreGive(gPayloadMutex);
+            published = true;
         }
+        // Немедленная отправка — только при реальном изменении payload или явном
+        // запросе API (requestDataUpdate). Иначе шлём по wiFiTxIntervalMs.
+        if (published && (payloadChanged || immediateRequest)) requestSend();
+        immediateRequest = false;
 
         if (ESP.getFreeHeap() < 20000) {
             Serial.printf("[WATCHDOG] Heap %u bytes — restarting\n", ESP.getFreeHeap());
@@ -91,7 +129,16 @@ void RTOSManager::objectReadTask(void* pvParams) {
             ESP.restart();
         }
 
-        vTaskDelay(pdMS_TO_TICKS(AppConfig::instance().timeouts.objectsReadTimeoutMs));
+        // Ждём таймаут или немедленный запрос от API (requestDataUpdate).
+        const uint32_t readIntervalMs = AppConfig::instance().timeouts.objectsReadTimeoutMs;
+        bool triggered = false;
+        if (gObjectReadTrigger) {
+            triggered = (xSemaphoreTake(gObjectReadTrigger, pdMS_TO_TICKS(readIntervalMs)) == pdTRUE);
+        } else {
+            vTaskDelay(pdMS_TO_TICKS(readIntervalMs));
+        }
+        // Следующий проход выполняется сразу после API-запроса — шлём немедленно.
+        immediateRequest = triggered;
     }
 }
 

@@ -4,7 +4,7 @@
 
 - Базовый URL: `http://<device-ip>/` (в режиме AP — `http://192.168.4.1/`).
 - Формат обмена: JSON (`Content-Type: application/json`).
-- API регистрируется в `HttpServer::begin()` модулями `SystemAPI`, `NoCodeAPI`, `TransportAPI`, `TestingAPI`.
+- API регистрируется в `HttpServer::begin()` модулями `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI`.
 - Неизвестный маршрут `/api/*` возвращает `404 {"status":"error","msg":"api route not found"}`.
 
 ---
@@ -77,13 +77,14 @@
 
 ---
 
-## 3. NoCodeAPI (ObjectsAPI)
+## 3. ObjectsAPI
 
 | Метод | Маршрут | Назначение |
 |---|---|---|
 | GET | `/api/nocode/objects` | Все объекты с конфигурацией |
 | POST | `/api/nocode/objects/add` | Добавить объект (JSON) |
 | POST | `/api/nocode/objects/delete` | Удалить объект по `id` |
+| POST | `/api/nocode/objects/enable` | Включить/выключить объект по `id` (без пересоздания набора) |
 | POST | `/api/nocode/objects/replace` | Полностью заменить набор объектов |
 | GET | `/api/nocode/variables` | Снимок значений переменных |
 | POST | `/api/nocode/variables/set` | Установить значение переменной |
@@ -119,6 +120,37 @@
 
 Ответ: `200 {"status":"ok"}` или `404 {"status":"error","msg":"not found"}`.
 
+### POST /api/nocode/objects/enable
+
+Точечное включение/выключение объекта — без пересоздания набора, в отличие от
+`/replace`. Остальные объекты не переинициализируются, их значения в кэше не сбрасываются.
+
+```json
+{ "id": "relay1", "enabled": false }
+```
+
+Что происходит:
+
+- флаг `enabled` объекта меняется и сохраняется в `/config/objects.json`;
+- при выключении значения объекта удаляются из кэша, поэтому он пропадает из
+  телеметрии, OLED и `GET /api/nocode/variables` (без `?all=1`);
+- при включении вызывается `begin()` объекта и кэш заполняется заново;
+- активный мок на переменную сохраняется и снова начнёт применяться после включения.
+
+Ограничение безопасности: выключить **включённое** реле нельзя — вернётся `409`.
+Сначала выключите реле через `POST /api/nocode/variables/set`, иначе нагрузка
+останется под напряжением без возможности управления из UI.
+
+Ответы:
+
+- `200 {"status":"ok","enabled":true|false}` — состояние установлено (в т.ч. если уже совпадало);
+- `400 {"status":"error","msg":"id and enabled (bool) required"}` — нет `id` или `enabled` не bool;
+- `400 {"status":"error","msg":"object does not support enable/disable"}` — тип объекта
+  не переопределяет `setEnabled()` (или `begin()` не удался при включении);
+- `404 {"status":"error","msg":"object not found"}` — объекта с таким `id` нет;
+- `409 {"status":"error","msg":"relay is on; turn it off before disabling"}` — попытка
+  выключить включённое реле.
+
 ### POST /api/nocode/objects/replace
 
 Тело — массив объектов:
@@ -143,7 +175,18 @@
 По умолчанию возвращаются только включённые объекты (`enabled: true`).
 С параметром `?all=1` возвращаются все объекты, включая выключенные — это
 использует вкладка «Переменные» для управления. Каждый элемент содержит поле
-`enabled`.
+`enabled` и флаг `writable` (принимает ли объект запись через `set`).
+
+Два слоя значений:
+
+| Поле | Смысл |
+|---|---|
+| `value` | эффективное значение: мок, если он активен, иначе действительное |
+| `valid` | есть ли эффективное числовое значение (для `float`) |
+| `isMocked` | активна ли маска мока |
+| `rawValue` | действительное значение объекта без маски (`null` при отсутствии) |
+| `rawValid` | есть ли реальные показания (для `float`; `false` = «нет данных с датчика») |
+| `writable` | объект принимает запись (`relay`, `var_float`, `var_bool`); датчики — `false` |
 
 Пример ответа:
 
@@ -155,9 +198,12 @@
     "name": "Test Relay",
     "type": "relay",
     "enabled": true,
+    "writable": true,
     "isMocked": false,
     "valueType": "bool",
-    "value": false
+    "value": false,
+    "rawValue": false,
+    "rawValid": true
   },
   {
     "id": "temp1",
@@ -165,10 +211,13 @@
     "name": "Test Sensor",
     "type": "var_float",
     "enabled": true,
+    "writable": true,
     "isMocked": false,
     "valueType": "float",
     "value": "25.00",
     "valid": true,
+    "rawValue": "25.00",
+    "rawValid": true,
     "unit": "C",
     "global": true
   }
@@ -183,7 +232,18 @@
 
 - Для `bool` вызывается `setGlobalBool`.
 - Для числа вызывается `setGlobalFloat`.
-- Ответ: `200 {"status":"ok"}` или `404 {"status":"error","msg":"variable not found"}`.
+- `set` пишет **действительное** значение в объект и кэш. Активный мок при этом
+  **не снимается**: мок остаётся маской на чтении и по-прежнему приоритетнее.
+  Чтобы потребители увидели записанное значение, мок нужно снять через
+  `POST /api/testing/mock/clear`.
+- Ответы:
+  - `200 {"status":"ok"}` — записано, мок не активен;
+  - `200 {"status":"ok","mockActive":true}` — записано, но значение скрыто моком;
+  - `400 {"status":"error","msg":"variable required"}` — нет поля `variable`;
+  - `400 {"status":"error","msg":"value must be bool or number"}` — неверный тип `value`;
+  - `403 {"status":"error","msg":"variable not writable"}` — объект существует,
+    но выключен или не принимает запись (например, датчик);
+  - `404 {"status":"error","msg":"variable not found"}` — переменной нет среди объектов.
 
 ### GET /api/nocode/object-types
 
@@ -279,7 +339,7 @@
   `replace` (полная замена) или `delete` + `replace`.
 - Маршруты `tasks`, `program`, `state`, `preset`, `presets`, упомянутые в комментариях
   заголовка `ObjectsAPI.hpp`, не реализованы.
-- `POST /api/config?section=objects` не поддерживается: объекты управляются через NoCode API.
+- `POST /api/config?section=objects` не поддерживается: объекты управляются через ObjectsAPI.
 - `POST /api/config?section=wifi` не сохраняет `apSsid`.
 - `POST /api/config?section=device` не сохраняет `isOverridePayloadMode`
   (используйте `/api/testing/overrided-payload/mode`).

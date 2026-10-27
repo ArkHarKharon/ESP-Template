@@ -27,10 +27,10 @@
 ```
 
 - `sendPayloadMode`: 0 = HTTP.
-- `isOverridePayloadMode`: флаг режима подмены телеметрии. Файл и API для
-  `/config/overridedPayload.json` реализованы, но в текущей прошивке
-  `getOverridedPayload()` не вызывается из задач отправки — см.
-  [data-pipeline.md](data-pipeline.md), раздел 5.
+- `isOverridePayloadMode`: флаг режима подмены телеметрии. При `true`
+  `objectReadTask` берёт данные из `/config/overridedPayload.json` через
+  `getOverridedPayload()`; при отсутствии или пустоте файла — fallback на живые
+  данные. См. [data-pipeline.md](data-pipeline.md), раздел 5.
 
 ### wifi
 
@@ -89,7 +89,7 @@
 | `name` | string | да | Отображаемое имя |
 | `type` | string | да | Тип, зарегистрированный в `ObjectRegistry` |
 | `variable` | string | да | Имя переменной для API и телеметрии |
-| `enabled` | bool | нет (по умолчанию `true`) | Участвует ли объект в опросе |
+| `enabled` | bool | нет (по умолчанию `true`) | Участвует ли объект в опросе. Меняется в рантайме через `POST /api/nocode/objects/enable` |
 | `config` | object | зависит от типа | Параметры объекта |
 
 ### relay
@@ -149,7 +149,9 @@
 ## 5. overridedPayload.json
 
 - JSON-объект или массив. `DevicePayload::getOverridedPayload()` превращает его в набор «ключ → значение».
-- Активируется флагом `device.isOverridePayloadMode` через Testing API.
+- Активируется флагом `device.isOverridePayloadMode` через Testing API;
+  изменение флага или файла вызывает `RTOSManager::requestDataUpdate()`, поэтому
+  применяется без перезагрузки.
 - Предназначен для отладки без реальных датчиков.
 
 ## 6. Изменение конфигурации

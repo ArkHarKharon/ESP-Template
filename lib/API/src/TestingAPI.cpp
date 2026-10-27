@@ -2,6 +2,7 @@
 #include "DevicePayload.hpp"
 #include <ArduinoJson.h>
 #include <ObjectManager.hpp>
+#include "RTOSManager.hpp"
 
 
 static bool testAccumBody(AsyncWebServerRequest* req,
@@ -67,6 +68,7 @@ void TestingAPI::registerRoutes(AsyncWebServer& server) {
 
             // Очищаем мок в ObjectManager
             ObjectManager::instance().clearMock(key);
+            RTOSManager::requestDataUpdate();
 
             Serial.printf("[TestingAPI] Снят мок в ObjectManager с ключа: %s\n", key.c_str());
             req->send(200, "application/json", R"({"status":"ok"})");
@@ -108,6 +110,7 @@ void TestingAPI::registerRoutes(AsyncWebServer& server) {
 
             // Передаем значение напрямую в ObjectManager (он сам захватит свой мьютекс)
             ObjectManager::instance().setMock(key, val);
+            RTOSManager::requestDataUpdate();
             
             Serial.printf("[TestingAPI] Установлен мок в ObjectManager: %s = %s\n", key.c_str(), val.c_str());
             req->send(200, "application/json", R"({"status":"ok"})");
@@ -141,6 +144,7 @@ void TestingAPI::registerRoutes(AsyncWebServer& server) {
 
         AppConfig::instance().device.isOverridePayloadMode = doc["mode"].as<bool>();
         AppConfig::instance().device.save();
+        RTOSManager::requestDataUpdate();
 
         req->send(200, "application/json", R"({"status":"overrided mode changed"})");
     });  
@@ -196,6 +200,7 @@ void TestingAPI::registerRoutes(AsyncWebServer& server) {
                 return;
             }
             file.close();
+            RTOSManager::requestDataUpdate();
             Serial.println("[TestingAPI] overridedPayload.json обновлён");
             req->send(200, "application/json", R"({"status":"ok"})");
         }

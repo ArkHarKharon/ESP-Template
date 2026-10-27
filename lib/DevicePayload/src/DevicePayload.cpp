@@ -113,13 +113,16 @@ String DevicePayload::toJSONString() const {
     out += '{';
     for (size_t i = 0; i < _entries.size(); ++i) {
         out += '"'; out += _entries[i].key; out += "\":";
-        // Числа и boolean — без кавычек; строки — в кавычках
+        // Значение уже сериализовано как JSON (строка в кавычках, объект, массив,
+        // число, bool или null) — не оборачиваем повторно.
         const String& v = _entries[i].value;
-        bool isNumOrBool = !v.isEmpty() &&
-            (isdigit((unsigned char)v[0]) || v[0] == '-' || v == "true" || v == "false");
-        if (!isNumOrBool) out += '"';
+        const bool isRawJson = !v.isEmpty() &&
+            (v[0] == '"' || v[0] == '{' || v[0] == '[' ||
+             isdigit((unsigned char)v[0]) || v[0] == '-' ||
+             v == "true" || v == "false" || v == "null");
+        if (!isRawJson) out += '"';
         out += v;
-        if (!isNumOrBool) out += '"';
+        if (!isRawJson) out += '"';
         if (i + 1 < _entries.size()) out += ',';
     }
     out += '}';

@@ -13,7 +13,7 @@
 //                                                                    //
 //  API-роуты добавляются из отдельных модулей:                      //
 //    SystemAPI::registerRoutes(HttpServer::instance().server());     //
-//    NoCodeAPI::registerRoutes(HttpServer::instance().server());     //
+//    ObjectsAPI::registerRoutes(HttpServer::instance().server());    //
 //    TransportAPI::registerRoutes(HttpServer::instance().server());  //
 // ================================================================== //
 class HttpServer {

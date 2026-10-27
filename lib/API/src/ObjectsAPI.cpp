@@ -1,6 +1,7 @@
 #include "ObjectsAPI.hpp"
 #include "ObjectManager.hpp"
 #include "ObjectRegistry.hpp"
+#include "RTOSManager.hpp"
 #include <ArduinoJson.h>
 #include <LittleFS.h>
 
@@ -24,7 +25,7 @@ static bool ncAccum(AsyncWebServerRequest* req,
     return false;
 }
 
-void NoCodeAPI::registerRoutes(AsyncWebServer& server) {
+void ObjectsAPI::registerRoutes(AsyncWebServer& server) {
 
     // Подмаршруты регистрируются ДО префикса "/api/nocode/objects":
     // canHandle() совпадает по префиксу, иначе GET-префикс перехватит их.
@@ -47,6 +48,7 @@ void NoCodeAPI::registerRoutes(AsyncWebServer& server) {
                 return;
             }
             bool ok = ObjectManager::instance().addObject(body);
+            if (ok) RTOSManager::requestDataUpdate();
             req->send(ok ? 200 : 409, "application/json",
                 ok ? R"({"status":"ok","msg":"Object added"})"
                    : R"({"status":"error","msg":"addObject failed - duplicate id/variable, unknown type or invalid config"})");
@@ -68,6 +70,7 @@ void NoCodeAPI::registerRoutes(AsyncWebServer& server) {
                 return;
             }
             bool ok = ObjectManager::instance().removeObject(doc["id"].as<String>());
+            if (ok) RTOSManager::requestDataUpdate();
             req->send(ok ? 200 : 404, "application/json",
                 ok ? R"({"status":"ok"})"
                    : R"({"status":"error","msg":"not found"})");
@@ -83,12 +86,54 @@ void NoCodeAPI::registerRoutes(AsyncWebServer& server) {
             if (!ncAccum(req, data, len, index, total, body)) return;
 
             bool ok = ObjectManager::instance().replaceAll(body);
+            if (ok) RTOSManager::requestDataUpdate();
 
             req->send(ok ? 200 : 400, "application/json",
                 ok ? R"({"status":"ok","msg":"Objects replaced"})"
                 : R"({"status":"error","msg":"replaceAll failed - invalid JSON or object creation error"})");
         });
 
+
+    // ---- POST /api/nocode/objects/enable ------------------------
+    // Точечное включение/выключение объекта без пересоздания набора.
+    // В отличие от /replace не дёргает begin() у остальных объектов.
+    server.on("/api/nocode/objects/enable", HTTP_POST,
+        [](AsyncWebServerRequest*) {}, nullptr,
+        [](AsyncWebServerRequest* req, uint8_t* data, size_t len,
+           size_t index, size_t total) {
+            String body;
+            if (!ncAccum(req, data, len, index, total, body)) return;
+            JsonDocument doc;
+            if (deserializeJson(doc, body) != DeserializationError::Ok ||
+                !doc["id"].is<const char*>() || !doc["enabled"].is<bool>()) {
+                req->send(400, "application/json",
+                          R"({"status":"error","msg":"id and enabled (bool) required"})");
+                return;
+            }
+            const String id    = doc["id"].as<String>();
+            const bool enabled = doc["enabled"].as<bool>();
+            const auto res = ObjectManager::instance().setObjectEnabled(id, enabled);
+            if (res == ObjectManager::EnableResult::Ok) RTOSManager::requestDataUpdate();
+            switch (res) {
+                case ObjectManager::EnableResult::Ok:
+                    req->send(200, "application/json",
+                              enabled ? R"({"status":"ok","enabled":true})"
+                                      : R"({"status":"ok","enabled":false})");
+                    break;
+                case ObjectManager::EnableResult::NotFound:
+                    req->send(404, "application/json",
+                              R"({"status":"error","msg":"object not found"})");
+                    break;
+                case ObjectManager::EnableResult::Rejected:
+                    req->send(409, "application/json",
+                              R"({"status":"error","msg":"relay is on; turn it off before disabling"})");
+                    break;
+                default:
+                    req->send(400, "application/json",
+                              R"({"status":"error","msg":"object does not support enable/disable"})");
+                    break;
+            }
+        });
 
     // ---- GET /api/nocode/objects --------------------------------
     server.on("/api/nocode/objects", HTTP_GET,
@@ -121,14 +166,44 @@ void NoCodeAPI::registerRoutes(AsyncWebServer& server) {
                 return;
             }
             String var = doc["variable"].as<String>();
+            auto& om = ObjectManager::instance();
+
+            // set пишет действительное значение в объект и кэш.
+            // Мок остаётся маской на чтении и НЕ снимается (приоритет мока сохраняется),
+            // поэтому успешный ответ под моком помечается флагом mockActive.
+            if (!om.hasObject(var)) {
+                req->send(404, "application/json",
+                          R"({"status":"error","msg":"variable not found"})");
+                return;
+            }
+            if (!om.isWritable(var)) {
+                req->send(403, "application/json",
+                          R"({"status":"error","msg":"variable not writable"})");
+                return;
+            }
+
             bool ok = false;
             if (doc["value"].is<bool>())
-                ok = ObjectManager::instance().setGlobalBool(var, doc["value"].as<bool>());
+                ok = om.setGlobalBool(var, doc["value"].as<bool>());
             else if (doc["value"].is<float>() || doc["value"].is<int>())
-                ok = ObjectManager::instance().setGlobalFloat(var, doc["value"].as<float>());
-            req->send(ok ? 200 : 404, "application/json",
-                ok ? R"({"status":"ok"})"
-                   : R"({"status":"error","msg":"variable not found"})");
+                ok = om.setGlobalFloat(var, doc["value"].as<float>());
+            else {
+                req->send(400, "application/json",
+                          R"({"status":"error","msg":"value must be bool or number"})");
+                return;
+            }
+
+            if (!ok) {
+                req->send(500, "application/json",
+                          R"({"status":"error","msg":"write failed"})");
+                return;
+            }
+
+            RTOSManager::requestDataUpdate();
+            const bool mockActive = om.isMocked(var);
+            req->send(200, "application/json",
+                mockActive ? R"({"status":"ok","mockActive":true})"
+                           : R"({"status":"ok"})");
         });
 
     // ---- GET /api/nocode/object-types ---------------------------

@@ -4,9 +4,9 @@
 #include <esp_ota_ops.h>
 
 // Singleton
-class DebugManager {
+class FlashDebug {
 public:
-    static DebugManager& instance();
+    static FlashDebug& instance();
 
     // Дамп конкретного участка памяти в виде шестнадцатеричного кода
     static void dumpFlashPage(uint32_t addr, const size_t CHUNK = 4096);

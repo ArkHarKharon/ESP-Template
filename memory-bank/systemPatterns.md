@@ -7,7 +7,7 @@ Frontend (Vite + Vanilla JS)
         │ HTTP /api/...
         ▼
 ESP32 Firmware (Arduino + FreeRTOS)
-  setup() → HardwarePins → OLED → LittleFS → AppConfig → ObjectRegistry
+  setup() → BoardPins → OLED → LittleFS → AppConfig → ObjectRegistry
           → ObjectManager → WiFiManager → HttpServer → RTOS tasks
   core 0: httpTelemetryTask, netCheckTask
   core 1: objectReadTask, oledTask
@@ -18,7 +18,7 @@ ESP32 Firmware (Arduino + FreeRTOS)
 
 1. `delay(500)`, `Serial.begin(115200)`.
 2. Настройка `BOOT_KEY` и `LED_BUILTIN`.
-3. Создание `gPayloadMutex` и `gWifiSendTrigger`.
+3. Создание `gPayloadMutex`, `gWifiSendTrigger` и `gObjectReadTrigger`.
 4. `Wire1.begin(WIRE1_SDA, WIRE1_SCL)`.
 5. `OledManager::init()`, `displayMcuInit()`.
 6. `LittleFS.begin(true)`.
@@ -40,19 +40,50 @@ ESP32 Firmware (Arduino + FreeRTOS)
 - `RelayObject` — GPIO-реле (`pin`, `active_level`, `initial_state`).
 - `VarFloatObject` / `VarBoolObject` — глобальные переменные (`initial`, `unit`, `description`).
 - `ObjectManager` — владеет вектором `unique_ptr`, кэшем значений, моками и мьютексом.
+- `AbstractDeviceObject::writable()` — capability-флаг: принимает ли объект запись через API.
+  По умолчанию `false` (датчики read-only); `true` у `relay`, `var_float`, `var_bool`.
+  Отдаётся полем `writable` в `GET /api/nocode/variables`.
+- `AbstractDeviceObject::setEnabled()` — capability-метод переключения участия объекта
+  в опросе. По умолчанию `false`; `true` у `relay`, `var_float`, `var_bool`.
+  `ObjectManager::setObjectEnabled()` меняет флаг и сохраняет `objects.json`; при
+  выключении значения объекта удаляются из кэша (иначе `toPayload()` продолжал бы
+  их публиковать), при включении вызывается `begin()` и `flushValuesToCache()`.
+  Выключить включённое реле нельзя — API возвращает `409`.
+
+### 3.1. Слой записи vs маска чтения
+
+Два независимых механизма, которые нельзя смешивать:
+
+| | `set` (`POST /api/nocode/variables/set`) | мок (`POST /api/testing/mock`) |
+|---|---|---|
+| Что делает | пишет в объект и кэш значений | кладёт строку в `_mocks` |
+| Влияние на железо | да (`relay` → `digitalWrite`) | нет |
+| Приоритет при чтении | ниже | **выше** (маска) |
+| Где применяется | `setGlobalFloat/Bool` | `resolveFloatLocked` / `resolveBoolLocked` |
+
+- Потребители (`toPayload`, `updatePayload`, `getFloat/getBool`, `getVariablesJSON`)
+  идут через `resolve*Locked`, поэтому видят мок, а не действительное значение.
+- `set` мок не снимает и не проверяет: запись выполняется, но остаётся невидимой
+  до `POST /api/testing/mock/clear`. API сообщает об этом полем `mockActive`.
+- Для прозрачности `getVariablesJSON` отдаёт оба слоя: `value` (эффективное)
+  и `rawValue` (действительное, без маски).
 
 ## 4. Поток телеметрии
 
-1. `objectReadTask` обновляет кэш `ObjectManager`.
-2. Снимок копируется в `gSharedPayload` под `gPayloadMutex`.
-3. `httpTelemetryTask` или `TransportAPI` передаёт снимок в `HttpTransport`.
+1. `objectReadTask` вызывает `ObjectManager::readAll()` каждый цикл и по
+   `gObjectReadTrigger` (внеочередной опрос после API-изменений).
+2. Снимок собирается `toPayload()`/`updatePayload()` под `_mutex` и копируется
+   в `gSharedPayload` под `gPayloadMutex`; после публикации выставляется
+   `gWifiSendTrigger` — немедленная отправка без ожидания интервала.
+3. `httpTelemetryTask` отправляет снимок по `wiFiTxIntervalMs`; `TransportAPI` —
+   по явному запросу.
 4. `HttpTransport` отправляет POST на каждый сервер из `integrations.servers`
    по пути `/api/v1/<token>/telemetry`.
 
 ## 5. HTTP-слой
 
 - `HttpServer` — единственный `AsyncWebServer` на порту 80.
-- Регистрация: `SystemAPI`, `NoCodeAPI`, `TransportAPI`, `TestingAPI`.
+- Регистрация: `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI`.
 - Статика из LittleFS, gzip при наличии `.gz`.
 - SPA fallback на `index.html`; неизвестные `/api/*` → JSON 404.
 
@@ -68,7 +99,13 @@ ESP32 Firmware (Arduino + FreeRTOS)
 
 - `gPayloadMutex` защищает `gSharedPayload`; создаётся в `main.cpp`.
 - `ObjectManager::_mutex` защищает кэш и вектор объектов.
+- `ObjectManager::getVariablesSnapshot()` копирует метаданные переменных под мьютексом
+  и не читает значения — безопасно для UI-потока (`oledTask`).
+- `ObjectManager::_structureVersion` инкрементируется в `markStructureDirty()`.
+  `OledManager` кэширует метаданные страниц и перестраивает их только при смене версии.
 - `gWifiSendTrigger` — бинарный семафор внеочередной отправки.
+- `gObjectReadTrigger` — бинарный семафор внеочередного цикла `objectReadTask`;
+  выставляется `RTOSManager::requestDataUpdate()` после API-изменений.
 - `goingToSleep` — флаг остановки задач перед сном.
 - Watchdog `objectReadTask`: перезагрузка при свободной куче < 20 000 байт.
 - `updatePayload()`/`update()` переиспользуют строки для снижения фрагментации.

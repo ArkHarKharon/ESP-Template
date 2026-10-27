@@ -1,10 +1,28 @@
 import { CONFIG_SECTIONS, ENDPOINTS } from './config.js';
 
+// Таймаут запроса: ESP32 может «подвесить» соединение (нет ответа и нет обрыва).
+// Без этого UI навсегда остаётся на «Загрузка...».
+const DEFAULT_TIMEOUT_MS = 10000;
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await fetch(url, { ...options, signal: controller.signal });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+function isTimeout(error) {
+    return error && (error.name === 'AbortError' || error.name === 'TimeoutError');
+}
+
 export async function fetchConfig() {
     try {
         const results = await Promise.all(
             CONFIG_SECTIONS.map(s =>
-                fetch(`/api/config?section=${s}`)
+                fetchWithTimeout(`/api/config?section=${s}`)
                     .then(r => r.ok ? r.json() : null)
                     .catch(() => null)
             )
@@ -24,7 +42,7 @@ export async function saveConfig(endpoint, data) {
         const jsonOutput = JSON.stringify(data, null, 2);
         console.log(`Saving to ${endpoint}:`, jsonOutput);
 
-        const response = await fetch(endpoint, {
+        const response = await fetchWithTimeout(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: jsonOutput
@@ -42,12 +60,12 @@ export async function saveConfig(endpoint, data) {
 }
 
 // ------------------------------------------------------------------
-//  NoCode API: объекты и переменные
+//  ObjectsAPI: объекты и переменные
 // ------------------------------------------------------------------
 
 async function requestJson(endpoint, options = {}) {
     try {
-        const response = await fetch(endpoint, options);
+        const response = await fetchWithTimeout(endpoint, options);
         let payload = null;
         try { payload = await response.json(); } catch { /* тело может быть пустым */ }
 
@@ -61,7 +79,10 @@ async function requestJson(endpoint, options = {}) {
         };
     } catch (error) {
         console.error(`Request error (${endpoint}):`, error);
-        return { success: false, message: 'Ошибка сети.' };
+        return {
+            success: false,
+            message: isTimeout(error) ? 'Устройство не ответило вовремя.' : 'Ошибка сети.'
+        };
     }
 }
 
@@ -88,6 +109,12 @@ export function addObject(object) {
 
 export function deleteObject(id) {
     return postJson(ENDPOINTS.deleteObject, { id });
+}
+
+// Включить/выключить объект без пересоздания набора.
+// enabled=false для включённого реле вернёт 409 (сначала выключите реле).
+export function enableObject(id, enabled) {
+    return postJson(ENDPOINTS.enableObject, { id, enabled });
 }
 
 export function setMock(variable, value) {

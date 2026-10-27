@@ -10,7 +10,7 @@
 ┌───────────────────────────────────────▼──────────────────────────────────────────┐
 │                          ESP32 Firmware (Arduino + FreeRTOS)                     │
 │                                                                                  │
-│  setup(): HardwarePins → OLED → LittleFS → AppConfig → ObjectRegistry            │
+│  setup(): BoardPins → OLED → LittleFS → AppConfig → ObjectRegistry               │
 │           → ObjectManager → WiFiManager → HttpServer → RTOS tasks                │
 │                                                                                  │
 │  core 0: httpTelemetryTask, netCheckTask                                         │
@@ -44,10 +44,10 @@
 
 | Слой | Модули |
 |---|---|
-| Инфраструктура | `HardwarePins`, `AppConfig`, `NVSStorage`, `DebugManager` |
+| Инфраструктура | `BoardPins`, `AppConfig`, `NVSStorage`, `FlashDebug` |
 | Сеть | `WiFiManager`, `HttpServer` |
-| API | `SystemAPI`, `ObjectsAPI` (namespace `NoCodeAPI`), `TransportAPI`, `TestingAPI` |
-| Объектная модель | `Objects` (`AbstractDeviceObject`, `ObjectRegistry`, `RelayObject`, `VarObject`), `ObjectManager` |
+| API | `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI` |
+| Объектная модель | `DeviceObjects` (`AbstractDeviceObject`, `ObjectRegistry`, `RelayObject`, `VarFloatObject`, `VarBoolObject`), `ObjectManager` |
 | Телеметрия | `DevicePayload`, `Transports` (`ITransport`, `HttpTransport`) |
 | Задачи и интерфейс | `RTOSManager`, `OledManager`, `DeepSleepManager` |
 
@@ -58,7 +58,7 @@
 | Задача | Ядро | Приоритет | Стек | Поведение |
 |---|---|---|---|---|
 | `objectReadTask` | 1 | 2 | 4096 | Собирает значения объектов в `gSharedPayload`; при изменении числа объектов делает полный снимок, иначе — быстрое обновление. Watchdog: перезагрузка при свободной куче < 20 000 байт. |
-| `oledTask` | 1 | 1 | 4096 | Обновляет OLED каждые 50 мс; при удержании `BOOT_KEY` показывает IP/SSID или параметры AP. |
+| `oledTask` | 1 | 1 | 4096 | Обновляет OLED каждые 50 мс; ротация страниц: системный статус и по одной переменной `ObjectManager` каждые 5 с; при удержании `BOOT_KEY` показывает IP/SSID или параметры AP. |
 | `httpTelemetryTask` | 0 | 2 | 4096 | Ждёт `gWifiSendTrigger` с таймаутом `wiFiTxIntervalMs` или выдерживает интервал; отправляет непустой снимок через `HttpTransport`. |
 | `netCheckTask` | 0 | 0 | 4096 | Каждые 30 с вызывает `WiFiManager::checkAndReconnect()`. |
 
@@ -80,7 +80,10 @@ gSharedPayload ──► httpTelemetryTask ──► HttpTransport ──► POS
 ```
 
 - `ObjectManager` обновляет кэш при `readAll()`/`flushValuesToCache()`.
-- `objectReadTask` копирует снимок в `gSharedPayload` под мьютексом.
+- `objectReadTask` вызывает `readAll()` каждый цикл и по триггеру `gObjectReadTrigger`,
+собирает снимок (`toPayload()`/`updatePayload()` либо `getOverridedPayload()` при
+включённом режиме подмены), копирует его в `gSharedPayload` под мьютексом и
+выставляет `gWifiSendTrigger`.
 - `HttpTransport` сериализует payload в JSON и отправляет на каждый сервер из `AppConfig::integrations.servers`.
 - Ручная отправка доступна через `POST /api/transport/send`.
 
@@ -89,7 +92,7 @@ gSharedPayload ──► httpTelemetryTask ──► HttpTransport ──► POS
 ## 6. HTTP-слой
 
 - `HttpServer` владеет единственным `AsyncWebServer` на порту 80.
-- Порядок регистрации: `SystemAPI` → `NoCodeAPI` → `TransportAPI` → `TestingAPI`.
+- Порядок регистрации: `SystemAPI` → `ObjectsAPI` → `TransportAPI` → `TestingAPI`.
 - Статика отдаётся из LittleFS; при наличии `.gz`-файла используется сжатая версия.
 - Все GET вне `/api/` возвращают `index.html` (SPA fallback).
 - Неизвестные `/api/*` возвращают JSON 404.
@@ -113,7 +116,12 @@ gSharedPayload ──► httpTelemetryTask ──► HttpTransport ──► POS
 
 - `gPayloadMutex` защищает `gSharedPayload` (создаётся в `main.cpp`).
 - `ObjectManager` использует собственный мьютекс `_mutex` для кэша и вектора объектов.
-- `gWifiSendTrigger` — бинарный семафор для внеочередной отправки телеметрии.
+- `gWifiSendTrigger` — бинарный семафор для внеочередной отправки телеметрии;
+  выставляется в `objectReadTask` (`requestSend()`) только при изменении payload
+  или явном API-запросе, чтобы не подменять периодический интервал.
+- `gObjectReadTrigger` — бинарный семафор немедленного цикла `objectReadTask`;
+  выставляется `RTOSManager::requestDataUpdate()` из API при изменении данных,
+  моков или режима подмены.
 - `goingToSleep` — флаг, переводящий задачи в ожидание перед глубоким сном.
 - Watchdog в `objectReadTask` перезагружает устройство при свободной куче < 20 000 байт.
 - `updatePayload()` и `update()` переиспользуют строки, чтобы снизить фрагментацию кучи.

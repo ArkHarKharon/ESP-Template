@@ -79,4 +79,4 @@
 
 - `freertos/FreeRTOS.h`, `freertos/task.h`
 - `ObjectManager`, `DevicePayload`, `HttpTransport`, `WiFiManager`,
-  `OledManager`, `AppConfig`, `HardwarePins`
+  `OledManager`, `AppConfig`, `BoardPins`

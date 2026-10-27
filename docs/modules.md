@@ -6,10 +6,10 @@
 
 | Модуль | Путь | Назначение | ReadMe |
 |---|---|---|---|
-| HardwarePins | `lib/HardwarePins` | Алиасы пинов платы, RS485, Vext | описан здесь |
+| BoardPins | `lib/BoardPins` | Алиасы пинов платы, RS485, Vext | описан здесь |
 | AppConfig | `lib/AppConfig` | Секции конфигурации, NVS/LittleFS | [ReadMe](../lib/AppConfig/ReadMe.md) |
 | NVSStorage | `lib/NVSStorage` | Обёртка над `Preferences` | [ReadMe](../lib/NVSStorage/ReadMe.md) |
-| DebugManager | `lib/DebugManager` | Дамп Flash, CRC32-отпечаток | [ReadMe](../lib/DebugManager/ReadMe.md) |
+| FlashDebug | `lib/FlashDebug` | Дамп Flash, CRC32-отпечаток | [ReadMe](../lib/FlashDebug/ReadMe.md) |
 
 ## Сеть и HTTP
 
@@ -23,7 +23,7 @@
 | Модуль | Namespace | Маршруты | Документация |
 |---|---|---|---|
 | SystemAPI | `SystemAPI` | `/api/system/*`, `/api/config` | [api.md](api.md) |
-| ObjectsAPI | `NoCodeAPI` | `/api/nocode/*` | [api.md](api.md) |
+| ObjectsAPI | `ObjectsAPI` | `/api/nocode/*` | [api.md](api.md) |
 | TransportAPI | `TransportAPI` | `/api/transport/send` | [api.md](api.md) |
 | TestingAPI | `TestingAPI` | `/api/testing/*` | [api.md](api.md) |
 
@@ -31,7 +31,7 @@
 
 | Модуль | Назначение | ReadMe |
 |---|---|---|
-| Objects | `AbstractDeviceObject`, `ObjectRegistry`, `RelayObject`, `VarObject` | описан здесь |
+| DeviceObjects | `AbstractDeviceObject`, `ObjectRegistry`, `RelayObject`, `VarFloatObject`, `VarBoolObject` | описан здесь |
 | ObjectManager | Владелец объектов, кэш, моки, CRUD | [ReadMe](../lib/ObjectManager/ReadMe.md) |
 
 ### Типы объектов
@@ -41,6 +41,11 @@
 | `relay` | `RelayObject` | `pin`, `active_level` (`LOW`/`HIGH`), `initial_state` |
 | `var_float` | `VarFloatObject` | `initial`, `unit`, `description` |
 | `var_bool` | `VarBoolObject` | `initial`, `description` |
+
+Capability-методы `AbstractDeviceObject`: `writable()` — принимает ли объект запись
+через `POST /api/nocode/variables/set`; `setEnabled()` — поддерживает ли переключение
+флага `enabled`. У `relay`, `var_float`, `var_bool` оба метода возвращают `true`.
+Подробнее — в [extending.md](extending.md).
 
 Регистрация типов — в `src/main.cpp`, функция `registerObjectTypes()`:
 
@@ -86,6 +91,6 @@ reg.registerType("var_bool", [](JsonObjectConst s) { return (AbstractDeviceObjec
 
 ## Полный список каталогов `lib/`
 
-`API`, `AppConfig`, `DebugManager`, `DeepSleepManager`, `DevicePayload`, `HardwarePins`,
-`HttpServer`, `NVSStorage`, `ObjectManager`, `Objects`, `OledManager`, `PayloadSerializers`,
+`API`, `AppConfig`, `BoardPins`, `DeepSleepManager`, `DeviceObjects`, `DevicePayload`,
+`FlashDebug`, `HttpServer`, `NVSStorage`, `ObjectManager`, `OledManager`, `PayloadSerializers`,
 `RTOSManager`, `Transports`, `WiFiManager`.

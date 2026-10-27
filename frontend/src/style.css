@@ -172,6 +172,40 @@ body {
     white-space: nowrap;
 }
 
+.var-table .value-text {
+    font-weight: 600;
+}
+
+.var-table .value-unit {
+    color: #666;
+    font-size: 12px;
+}
+
+.var-table .badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 11px;
+    color: #fff;
+    background: #7f8c8d;
+    vertical-align: middle;
+}
+
+.var-table .badge.mock {
+    background: #b7791f;
+}
+
+.var-table .raw {
+    margin-top: 2px;
+    font-size: 11px;
+    color: #888;
+}
+
+.var-table .cmd {
+    white-space: nowrap;
+}
+
 .var-table button {
     margin: 2px 4px 2px 0;
     padding: 4px 8px;

@@ -14,7 +14,7 @@ void HttpServer::begin() {
 
     // Регистрируем API роуты (порядок важен — более специфичные раньше)
     SystemAPI::registerRoutes(_server);
-    NoCodeAPI::registerRoutes(_server);
+    ObjectsAPI::registerRoutes(_server);
     TransportAPI::registerRoutes(_server);
     TestingAPI::registerRoutes(_server);
 
@@ -30,21 +30,33 @@ void HttpServer::begin() {
     Serial.println("[HttpServer] Запущен на порту 80");
 }
 
+// Отдаём index.html (gzip при наличии). no-cache: браузер обязан перепроверять
+// ETag/Last-Modified, иначе после прошивки UI сутки показывает старый bundle.js.
+static void sendIndex(AsyncWebServerRequest* req, int missingStatus) {
+    if (LittleFS.exists("/index.html.gz")) {
+        AsyncWebServerResponse* r = req->beginResponse(LittleFS, "/index.html.gz", "text/html");
+        r->addHeader("Content-Encoding", "gzip");
+        r->addHeader("Cache-Control", "no-cache");
+        req->send(r);
+    } else if (LittleFS.exists("/index.html")) {
+        AsyncWebServerResponse* r = req->beginResponse(LittleFS, "/index.html", "text/html");
+        r->addHeader("Cache-Control", "no-cache");
+        req->send(r);
+    } else {
+        req->send(missingStatus, "text/plain",
+                  missingStatus == 200 ? "Device Template - No frontend built yet" : "Not found");
+    }
+}
+
 void HttpServer::setupStaticFiles() {
-    // Gzip-сжатые файлы (если есть .gz версия — отдаём её)
-    _server.serveStatic("/", LittleFS, "/").setCacheControl("max-age=86400");
+    // Gzip-сжатые файлы (если есть .gz версия — отдаём её).
+    // no-cache вместо max-age=86400: обновление прошивки должно сразу
+    // подхватываться браузером (иначе старый bundle.js живёт до 24 часов).
+    _server.serveStatic("/", LittleFS, "/").setCacheControl("no-cache");
 
     // Явные маршруты для index
     _server.on("/", HTTP_GET, [](AsyncWebServerRequest* req) {
-        if (LittleFS.exists("/index.html.gz")) {
-            AsyncWebServerResponse* r = req->beginResponse(LittleFS, "/index.html.gz", "text/html");
-            r->addHeader("Content-Encoding", "gzip");
-            req->send(r);
-        } else if (LittleFS.exists("/index.html")) {
-            req->send(LittleFS, "/index.html", "text/html");
-        } else {
-            req->send(200, "text/plain", "Device Template - No frontend built yet");
-        }
+        sendIndex(req, 200);
     });
 }
 
@@ -59,14 +71,6 @@ void HttpServer::setupFallback() {
             req->send(404, "application/json", R"({"status":"error","msg":"api route not found"})");
             return;
         }
-        if (LittleFS.exists("/index.html.gz")) {
-            AsyncWebServerResponse* r = req->beginResponse(LittleFS, "/index.html.gz", "text/html");
-            r->addHeader("Content-Encoding", "gzip");
-            req->send(r);
-        } else if (LittleFS.exists("/index.html")) {
-            req->send(LittleFS, "/index.html", "text/html");
-        } else {
-            req->send(404, "text/plain", "Not found");
-        }
+        sendIndex(req, 404);
     });
 }

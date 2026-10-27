@@ -66,7 +66,7 @@ npm run build
 
 Патчи:
 
-- `include/PatchForADS1X15.txt`, `scripts/patches/patch_ads1x15.py` — исправления ADS1X15.
+- `scripts/patches/PatchForADS1X15.txt`, `scripts/patches/patch_ads1x15.py` — исправления ADS1X15.
 - `include/PatchForLoRaMAC.txt`, `scripts/patches/patch_region_eu868.py` — регион EU868.
 
 Если патчи не применяются — удалите `.pio/libdeps` и пересоберите проект.
@@ -118,7 +118,7 @@ DP_Template/
 - [ ] Изменить значения по умолчанию в `lib/AppConfig/include/AppConfig.hpp`:
   `deviceName` (`GenericDevice`) и `apSsid` (`Device-AP`).
 - [ ] Обновить `CHANGELOG.md` под новую версию.
-- [ ] Проверить пины в `lib/HardwarePins/include/HardwarePins.hpp`.
+- [ ] Проверить пины в `lib/BoardPins/include/BoardPins.hpp`.
 - [ ] Обновить `data/config/objects.json` под свои объекты.
 - [ ] Собрать frontend и прошить прошивку + ФС.
 - [ ] Проверить старт AP и веб-интерфейс.

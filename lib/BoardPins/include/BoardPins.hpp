@@ -1,6 +1,6 @@
 #pragma once
 // ================================================================== //
-//  HardwarePins.hpp — пины Heltec WiFi LoRa 32 v4                   //
+//  BoardPins.hpp — пины Heltec WiFi LoRa 32 v4                   //
 //  Источник: variants/heltec_V4/pins_arduino.h                      //
 // ================================================================== //
 

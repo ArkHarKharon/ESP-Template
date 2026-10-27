@@ -6,12 +6,63 @@
 //  Singleton                                                          //
 // ================================================================== //
 
+// ================================================================== //
+//  Mock resolution — единая логика для toPayload/updatePayload         //
+// ================================================================== //
+bool ObjectManager::hasMockLocked(const String& var) const {
+    return _mocks.find(var) != _mocks.end();
+}
+
+float ObjectManager::resolveFloatLocked(const String& var, float raw) const {
+    auto it = _mocks.find(var);
+    if (it == _mocks.end()) return raw;
+    const String& val = it->second;
+    // Булев мок не применяется к float-ветке: значение уходит в getBool().
+    if (val.equalsIgnoreCase("true") || val.equalsIgnoreCase("false") ||
+        val.equalsIgnoreCase("on")   || val.equalsIgnoreCase("off")   ||
+        val.isEmpty()) {
+        return NAN;
+    }
+    return val.toFloat();
+}
+
+bool ObjectManager::resolveBoolLocked(const String& var, bool raw) const {
+    auto it = _mocks.find(var);
+    if (it == _mocks.end()) return raw;
+    const String& val = it->second;
+    return val.equalsIgnoreCase("true") || val == "1" || val.equalsIgnoreCase("on");
+}
+
+void ObjectManager::markStructureDirty() {
+    if (!lock(pdMS_TO_TICKS(20))) return;
+    _structureDirty = true;
+    ++_structureVersion;   // сигнал кэшам UI: состав объектов изменился
+    unlock();
+}
+
+uint32_t ObjectManager::structureVersion() const {
+    if (!lock(pdMS_TO_TICKS(20))) return 0;
+    uint32_t v = _structureVersion;
+    unlock();
+    return v;
+}
+
+bool ObjectManager::consumeStructureDirty() {
+    if (!lock(pdMS_TO_TICKS(20))) return false;
+    bool dirty = _structureDirty;
+    _structureDirty = false;
+    unlock();
+    return dirty;
+}
+
 void ObjectManager::toPayload(DevicePayload& payload) const {
     if (!lock(pdMS_TO_TICKS(50))) return;
-    for (const auto& kv : _floatValues)
-        if (!isnan(kv.second)) payload.add(kv.first, kv.second);
+    for (const auto& kv : _floatValues) {
+        float val = resolveFloatLocked(kv.first, kv.second);
+        if (!isnan(val)) payload.add(kv.first, val);
+    }
     for (const auto& kv : _boolValues)
-        payload.add(kv.first, kv.second);
+        payload.add(kv.first, resolveBoolLocked(kv.first, kv.second));
     unlock();
 }
 
@@ -25,10 +76,7 @@ void ObjectManager::updatePayload(DevicePayload& payload) const {
         float val = kv.second;
 
         // Прямая проверка мока внутри удерживаемого мьютекса
-        auto mockIt = _mocks.find(var);
-        if (mockIt != _mocks.end()) {
-            val = mockIt->second.toFloat();
-        }
+        val = resolveFloatLocked(var, val);
 
         // Записываем в payload, если итоговое значение (реальное или мок) не NaN
         if (!isnan(val)) {
@@ -41,10 +89,7 @@ void ObjectManager::updatePayload(DevicePayload& payload) const {
         const String& var = kv.first;
         bool val = kv.second;
 
-        auto mockIt = _mocks.find(var);
-        if (mockIt != _mocks.end()) {
-            val = (mockIt->second == "true" || mockIt->second == "1");
-        }
+        val = resolveBoolLocked(var, val);
 
         payload.update(var, val);
     }
@@ -53,9 +98,44 @@ void ObjectManager::updatePayload(DevicePayload& payload) const {
 }
 
 size_t ObjectManager::countEnabled() const {
+    if (!lock(pdMS_TO_TICKS(20))) return 0;
     size_t n = 0;
     for (const auto& obj : _objects) if (obj->enabled()) n++;
+    unlock();
     return n;
+}
+
+// ================================================================== //
+//  Снимок метаданных для UI (OLED)                                    //
+//                                                                    //
+//  ВАЖНО: под _mutex копируются ТОЛЬКО строки/флаги. Значения      //
+//  (getFloat/getBool) здесь не читаются — они сами берут _mutex,     //
+//  а мьютекс НЕ рекурсивный. Порядок «сначала снимок, потом         //
+//  значения по ключам» исключает deadlock.                          //
+// ================================================================== //
+std::vector<ObjectVariableMeta> ObjectManager::getVariablesSnapshot(bool includeDisabled) const {
+    std::vector<ObjectVariableMeta> out;
+    if (!lock(pdMS_TO_TICKS(50))) return out;
+
+    out.reserve(_objects.size());
+    for (const auto& obj : _objects) {
+        if (!obj) continue;
+        if (!includeDisabled && !obj->enabled()) continue;
+
+        ObjectVariableMeta meta;
+        meta.id       = obj->id();
+        meta.variable = obj->variable();
+        meta.name     = obj->name();
+        meta.unit     = obj->unit();
+        meta.type     = obj->typeName();
+        meta.enabled  = obj->enabled();
+        const String& tn = meta.type;
+        meta.isBool   = (tn == "relay" || tn == "var_bool");
+        out.push_back(meta);
+    }
+
+    unlock();
+    return out;
 }
 
 
@@ -112,6 +192,7 @@ bool ObjectManager::loadFromJSON(const String& json) {
 }
 
 String ObjectManager::toJSON() const {
+    if (!lock(pdMS_TO_TICKS(50))) return "[]";
     // Пересериализуем из живых объектов (может отличаться после writeFloat)
     JsonDocument doc;
     JsonArray arr = doc.to<JsonArray>();
@@ -119,6 +200,7 @@ String ObjectManager::toJSON() const {
         obj->toJSON(arr.add<JsonObject>());
     String out;
     serializeJson(doc, out);
+    unlock();
     return out;
 }
 
@@ -138,16 +220,18 @@ bool ObjectManager::initAll() {
     }
 
     // 2. Пересоздаём объекты из хранимого JSON
+    // Защищаем _objects от конкурентного readAll() на core 1.
+    if (!lock(pdMS_TO_TICKS(200))) {
+        Serial.println("[ObjectManager] initAll: lock timeout");
+        return false;
+    }
     _objects.clear();
 
     // Сбрасываем кэш: после rebuild набор ключей может измениться.
     // Следующий flushValuesToCache() создаст ключи заново (1 alloc на ключ).
-    if (lock(pdMS_TO_TICKS(50))) {
-        _floatValues.clear();
-        _boolValues.clear();
-        _validFlags.clear();
-        unlock();
-    }
+    _floatValues.clear();
+    _boolValues.clear();
+    _validFlags.clear();
 
     if (!_rawJSON.isEmpty()) {
         JsonDocument doc;
@@ -179,12 +263,18 @@ bool ObjectManager::initAll() {
             obj->writeFloat(savedFloats.at(var));
     }
 
+    _structureDirty = true;
+    unlock();
+
     // 5. Первое чтение значений в кэш
     flushValuesToCache();
 
     Serial.printf("[ObjectManager] initAll %s, объектов: %u\n",
                   ok ? "OK" : "с ошибками",
                   (unsigned)_objects.size());
+    // Состав объектов пересобран — следующий objectReadTask сделает полный toPayload().
+    markStructureDirty();
+
     return ok;
 }
 
@@ -197,6 +287,8 @@ void ObjectManager::readAll() {
     if (callCount % 10 == 0) {
         //Serial.printf("[HEAP] before readAll: %u\n", ESP.getFreeHeap());
     }
+    // Мьютекс защищает _objects от конкурентного add/remove/replace из API.
+    if (!lock(pdMS_TO_TICKS(100))) return;
     for (const auto& obj : _objects) {
         if (!obj->enabled()) continue;
         obj->read();
@@ -204,6 +296,7 @@ void ObjectManager::readAll() {
             //Serial.printf("[HEAP] after %s: %u\n", obj->variable().c_str(), ESP.getFreeHeap());
         }
     }
+    unlock();
     flushValuesToCache();
     if (callCount % 10 == 0) {
         //Serial.printf("[HEAP] after flushValuesToCache: %u\n", ESP.getFreeHeap());
@@ -269,23 +362,12 @@ bool ObjectManager::isMocked(const String& variable) const {
 float ObjectManager::getFloat(const String& var, float def) const {
     if (!lock(pdMS_TO_TICKS(50))) return def;
 
-    // 1. Проверка Mock
-    auto mockIt = _mocks.find(var);
-    if (mockIt != _mocks.end()) {
-        const String& val = mockIt->second;
-        
-        // Если мок — это булева строка или пустая строка,
-        // getFloat ДОЛЖЕН вернуть def (NAN), чтобы отрисовка ушла в getBool()!
-        if (val.equalsIgnoreCase("true") || val.equalsIgnoreCase("false") ||
-            val.equalsIgnoreCase("on")   || val.equalsIgnoreCase("off")   ||
-            val.isEmpty()) {
-            unlock();
-            return def; 
-        }
-
-        float mockVal = val.toFloat();
+    // 1. Проверка Mock — через единый resolveFloatLocked.
+    // Булев/пустой мок даёт NAN: getFloat возвращает def, отрисовка уходит в getBool().
+    if (hasMockLocked(var)) {
+        float mockVal = resolveFloatLocked(var, def);
         unlock();
-        return mockVal;
+        return isnan(mockVal) ? def : mockVal;
     }
 
     // 2. Чтение реального float
@@ -299,11 +381,9 @@ float ObjectManager::getFloat(const String& var, float def) const {
 bool ObjectManager::getBool(const String& var, bool def) const {
     if (!lock(pdMS_TO_TICKS(50))) return def;
 
-    // 1. Проверка Mock
-    auto mockIt = _mocks.find(var);
-    if (mockIt != _mocks.end()) {
-        const String& val = mockIt->second;
-        bool mockVal = (val.equalsIgnoreCase("true") || val == "1" || val.equalsIgnoreCase("on"));
+    // 1. Проверка Mock — через единый resolveBoolLocked.
+    if (hasMockLocked(var)) {
+        bool mockVal = resolveBoolLocked(var, def);
         unlock();
         return mockVal;
     }
@@ -351,6 +431,52 @@ bool ObjectManager::hasVariable(const String& var) const {
     return has;
 }
 
+// Поиск по списку объектов: авторитетный ответ на «есть ли такая переменная»,
+// в отличие от hasVariable(), которая смотрит только кэш значений.
+bool ObjectManager::hasObject(const String& var) const {
+    if (!lock(pdMS_TO_TICKS(50))) return false;
+    bool found = false;
+    for (const auto& obj : _objects) {
+        if (obj->variable() == var) { found = true; break; }
+    }
+    unlock();
+    return found;
+}
+
+// Объект существует, включён и принимает запись (capability writable()).
+// Нужно, чтобы API различал 404 (нет переменной) и 403 (писать нельзя).
+bool ObjectManager::isWritable(const String& var) const {
+    if (!lock(pdMS_TO_TICKS(50))) return false;
+    bool writable = false;
+    for (const auto& obj : _objects) {
+        if (obj->variable() == var) {
+            writable = obj->enabled() && obj->writable();
+            break;
+        }
+    }
+    unlock();
+    return writable;
+}
+
+// Действительное значение без подстановки мока.
+bool ObjectManager::getRawFloat(const String& var, float& out) const {
+    if (!lock(pdMS_TO_TICKS(50))) return false;
+    auto it = _floatValues.find(var);
+    bool found = (it != _floatValues.end());
+    if (found) out = it->second;
+    unlock();
+    return found;
+}
+
+bool ObjectManager::getRawBool(const String& var, bool& out) const {
+    if (!lock(pdMS_TO_TICKS(50))) return false;
+    auto it = _boolValues.find(var);
+    bool found = (it != _boolValues.end());
+    if (found) out = it->second;
+    unlock();
+    return found;
+}
+
 // ================================================================== //
 //  Запись                                                            //
 // ================================================================== //
@@ -378,30 +504,30 @@ bool ObjectManager::setRelay(const String& var, bool state) {
 }
 
 bool ObjectManager::setGlobalFloat(const String& var, float val) {
+    if (!lock(pdMS_TO_TICKS(20))) return false;
     for (const auto& obj : _objects) {
         if (obj->variable() != var || !obj->enabled()) continue;
-        if (!obj->writeFloat(val)) return false;
-        if (lock(pdMS_TO_TICKS(20))) {
-            _floatValues[var] = val;
-            _validFlags [var] = true;
-            unlock();
-        }
+        if (!obj->writeFloat(val)) { unlock(); return false; }
+        _floatValues[var] = val;
+        _validFlags [var] = true;
+        unlock();
         return true;
     }
+    unlock();
     return false;
 }
 
 bool ObjectManager::setGlobalBool(const String& var, bool val) {
+    if (!lock(pdMS_TO_TICKS(20))) return false;
     for (const auto& obj : _objects) {
         if (obj->variable() != var || !obj->enabled()) continue;
-        if (!obj->writeBool(val)) return false;
-        if (lock(pdMS_TO_TICKS(20))) {
-            _boolValues[var] = val;
-            _validFlags[var] = true;
-            unlock();
-        }
+        if (!obj->writeBool(val)) { unlock(); return false; }
+        _boolValues[var] = val;
+        _validFlags[var] = true;
+        unlock();
         return true;
     }
+    unlock();
     return false;
 }
 
@@ -414,36 +540,43 @@ bool ObjectManager::addObject(const String& objectJSON) {
 
     String newId  = doc["id"]       | "";
     String newVar = doc["variable"] | "";
+    if (!lock(pdMS_TO_TICKS(20))) return false;
     for (const auto& o : _objects) {
         if (o->id() == newId || o->variable() == newVar) {
             Serial.printf("[ObjectManager] addObject: дублирование '%s'\n",
                           newId.c_str());
+            unlock();
             return false;
         }
     }
 
     AbstractDeviceObject* raw = ObjectRegistry::instance().create(doc.as<JsonObjectConst>());
-    if (!raw) return false;
+    if (!raw) { unlock(); return false; }
 
     _objects.emplace_back(raw);  // unique_ptr берёт владение
-    AbstractDeviceObject* obj = _objects.back().get();  // не-владеющий указатель для begin()
+    AbstractDeviceObject* obj = _objects.back().get();
+    const bool enabled = obj->enabled();
+    // begin() вызываем ПОД мьютексом: иначе параллельный removeObject
+    // успеет уничтожить объект до инициализации (use-after-free).
+    if (enabled) obj->begin();
+    unlock();
 
     // Обновляем _rawJSON
     _rawJSON = toJSON();
     saveToLittleFS();
 
-    if (obj->enabled()) {
-        obj->begin();
-        flushValuesToCache();
-    }
+    if (enabled) flushValuesToCache();  // сам берёт мьютекс
+    markStructureDirty();
     return true;
 }
 
 bool ObjectManager::removeObject(const String& id) {
+    if (!lock(pdMS_TO_TICKS(20))) return false;
     for (auto it = _objects.begin(); it != _objects.end(); ++it) {
         if ((*it)->id() != id) continue;
         const String var = (*it)->variable();
-_objects.erase(it);
+        _objects.erase(it);
+        unlock();
         if (lock(pdMS_TO_TICKS(20))) {
             _floatValues.erase(var);
             _boolValues .erase(var);
@@ -453,9 +586,63 @@ _objects.erase(it);
         }
         _rawJSON = toJSON();
         saveToLittleFS();
+        markStructureDirty();
         return true;
     }
+    unlock();
     return false;
+}
+
+ObjectManager::EnableResult ObjectManager::setObjectEnabled(const String& id, bool enabled) {
+    if (!lock(pdMS_TO_TICKS(50))) return EnableResult::NotFound;
+
+    AbstractDeviceObject* target = nullptr;
+    for (const auto& obj : _objects) {
+        if (obj->id() == id) { target = obj.get(); break; }
+    }
+    if (!target) { unlock(); return EnableResult::NotFound; }
+    if (target->enabled() == enabled) { unlock(); return EnableResult::Ok; }
+
+    // Безопасность: включённое реле нельзя убрать из пайплайна — нагрузка
+    // осталась бы под напряжением без возможности управления из UI.
+    // Сначала пользователь выключает реле через set, затем снимает «Вкл.».
+    if (!enabled && target->typeName() == "relay") {
+        std::map<String, float> f;
+        std::map<String, bool>  b;
+        std::map<String, bool>  v;
+        target->readValues(f, b, v);
+        auto it = b.find(target->variable());
+        if (it != b.end() && it->second) { unlock(); return EnableResult::Rejected; }
+    }
+
+    if (!target->setEnabled(enabled)) { unlock(); return EnableResult::Unsupported; }
+
+    // begin() под мьютексом — как в addObject: параллельный removeObject иначе
+    // уничтожит объект до инициализации (use-after-free).
+    if (enabled && !target->begin()) {
+        target->setEnabled(false);   // откат флага
+        unlock();
+        return EnableResult::Unsupported;
+    }
+
+    const String var = target->variable();
+    unlock();
+
+    if (enabled) {
+        flushValuesToCache();  // сам берёт мьютекс
+    } else if (lock(pdMS_TO_TICKS(50))) {
+        // Убираем значения выключенного объекта из кэша: flushValuesToCache()
+        // не чистит карты, и toPayload() иначе продолжит их публиковать.
+        _floatValues.erase(var);
+        _boolValues .erase(var);
+        _validFlags .erase(var);
+        unlock();
+    }
+
+    _rawJSON = toJSON();
+    saveToLittleFS();
+    markStructureDirty();
+    return EnableResult::Ok;
 }
 
 bool ObjectManager::replaceAll(const String& jsonArray) {
@@ -500,6 +687,7 @@ String ObjectManager::getVariablesJSON(bool includeDisabled) const {
         v["name"]     = obj->name();
         v["type"]     = obj->typeName();
         v["enabled"]  = obj->enabled();
+        v["writable"] = obj->writable();
 
         const String& tn     = obj->typeName();
         const String& varKey = obj->variable();
@@ -511,7 +699,15 @@ String ObjectManager::getVariablesJSON(bool includeDisabled) const {
         if (tn == "relay" || tn == "var_bool") {
             v["valueType"] = "bool";
             if (tn == "var_bool") v["global"] = true;
-            v["value"]     = getBool(varKey); // Сам вызовет мок, если он есть!
+            v["value"]     = getBool(varKey); // эффективное: мок, если он есть
+
+            // Действительное состояние объекта без маски мока.
+            bool rawBool = false;
+            bool hasRaw  = getRawBool(varKey, rawBool);
+            if (hasRaw) v["rawValue"] = rawBool;
+            else        v["rawValue"] = nullptr;
+            v["rawValid"] = hasRaw;
+            v["valid"]    = true;             // bool всегда имеет значение
         } else {
             v["valueType"] = "float";
             if (tn == "var_float") v["global"] = true;
@@ -525,6 +721,15 @@ String ObjectManager::getVariablesJSON(bool includeDisabled) const {
                 v["value"] = serialized(String(val, 2));
                 v["valid"] = true;
             }
+
+            // Действительное значение без подстановки мока.
+            float rawFloat = NAN;
+            bool  hasRaw   = getRawFloat(varKey, rawFloat);
+            bool  rawValid = hasRaw && !isnan(rawFloat);
+            if (rawValid) v["rawValue"] = serialized(String(rawFloat, 2));
+            else          v["rawValue"] = nullptr;
+            v["rawValid"] = rawValid;
+
             v["unit"] = obj->unit();
         }
     }

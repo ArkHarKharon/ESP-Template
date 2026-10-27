@@ -1,12 +1,12 @@
-#include "DebugManager.hpp"
+#include "FlashDebug.hpp"
 
 // Singleton
-DebugManager& DebugManager::instance() {
-    static DebugManager inst;
+FlashDebug& FlashDebug::instance() {
+    static FlashDebug inst;
     return inst;
 }
 
-void DebugManager::dumpFlashPage(uint32_t addr, const size_t CHUNK) {
+void FlashDebug::dumpFlashPage(uint32_t addr, const size_t CHUNK) {
     uint8_t buf[CHUNK];
     if (esp_flash_read(NULL, buf, addr, CHUNK) != ESP_OK) {
         Serial.println("Read error");
@@ -24,7 +24,7 @@ void DebugManager::dumpFlashPage(uint32_t addr, const size_t CHUNK) {
 }
 
 
-void DebugManager::flashFingerprint(const size_t CHUNK) {
+void FlashDebug::flashFingerprint(const size_t CHUNK) {
     const esp_partition_t* app = esp_ota_get_running_partition();
     uint32_t appStart = app->address;
     uint32_t appEnd = app->address + app->size;

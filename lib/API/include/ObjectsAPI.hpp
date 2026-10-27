@@ -17,6 +17,6 @@
 // /api/nocode/presets         GET    — список доступных пресетов
 // /api/nocode/object-types    GET    — зарегистрированные типы
 
-namespace NoCodeAPI {
+namespace ObjectsAPI {
     void registerRoutes(AsyncWebServer& server);
 }

@@ -6,11 +6,28 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <map>
+#include <vector>
 #include "AbstractDeviceObject.hpp"
 #include "ObjectRegistry.hpp"
 #include "DevicePayload.hpp"
 
 static constexpr const char* OM_FILE = "/config/objects.json";
+
+// ================================================================== //
+//  ObjectVariableMeta — снимок метаданных переменной для UI (OLED).  //
+//                                                                    //
+//  Копия строк, а не ссылки на живые объекты: снимок безопасно      //
+//  использовать после освобождения мьютекса ObjectManager.           //
+// ================================================================== //
+struct ObjectVariableMeta {
+    String id;
+    String variable;   // ключ переменной (используется в getFloat/getBool)
+    String name;       // человекочитаемое имя
+    String unit;       // единица измерения ("°C", "%", "" ...)
+    String type;       // typeName(): "relay", "var_float", "var_bool", ...
+    bool   enabled = true;
+    bool   isBool  = false;  // true → bool-ветка, false → float-ветка
+};
 
 // ================================================================== //
 //  ObjectManager — синглтон, владелец всех объектов устройства       //
@@ -42,9 +59,33 @@ public:
     bool   isValid   (const String& var) const;
     bool   hasVariable(const String& var) const;
 
+    // Поиск по списку объектов (а не по кэшу значений).
+    bool   hasObject  (const String& var) const;
+    // Объект существует, включён и принимает запись (capability writable()).
+    bool   isWritable (const String& var) const;
+
+    // Действительные значения без подстановки мока (для поля rawValue в API).
+    // Возвращают false, если ключа нет в кэше.
+    bool   getRawFloat(const String& var, float& out) const;
+    bool   getRawBool (const String& var, bool&  out) const;
+
     bool   setRelay      (const String& var, bool  state);
     bool   setGlobalFloat(const String& var, float val);
     bool   setGlobalBool (const String& var, bool  val);
+
+    // Результат переключения флага enabled у объекта.
+    enum class EnableResult : uint8_t {
+        Ok = 0,        // состояние изменено (или уже совпадало)
+        NotFound,      // объект с таким id не найден
+        Unsupported,   // тип объекта не поддерживает переключение
+        Rejected       // отказ по безопасности (включённое реле)
+    };
+
+    // Включить/выключить объект по id без пересоздания набора.
+    // При выключении значения объекта удаляются из кэша (иначе toPayload()
+    // продолжит их публиковать); при включении вызывается begin() и кэш
+    // заполняется заново. Изменение сохраняется в /config/objects.json.
+    EnableResult setObjectEnabled(const String& id, bool enabled);
 
     bool   addObject   (const String& objectJSON);
     bool   removeObject(const String& id);
@@ -62,6 +103,20 @@ public:
     // includeDisabled=true  — все объекты, включая выключенные (для UI-управления).
     String getVariablesJSON(bool includeDisabled = false) const;
     size_t countEnabled()     const;
+
+    // Потокобезопасный снимок МЕТАДАННЫХ переменных (без чтения значений).
+    // Копирует строки под _mutex → пригоден для UI-потока (oledTask).
+    // Значения читать отдельно через getFloat()/getBool() — они берут мьютекс сами.
+    std::vector<ObjectVariableMeta> getVariablesSnapshot(bool includeDisabled = false) const;
+
+    // Монотонный счётчик изменений состава объектов (add/remove/replace/initAll).
+    // UI сравнивает его со своим кэшем, чтобы не перестраивать страницы зря.
+    uint32_t structureVersion() const;
+
+    // Флаг изменения состава объектов: RTOSManager по нему выбирает
+    // полный toPayload() или горячий updatePayload().
+    void markStructureDirty();
+    bool consumeStructureDirty();
 
     // unique_ptr: объект жив пока ObjectManager жив
     const std::vector<std::unique_ptr<AbstractDeviceObject>>& objects() const { return _objects; }
@@ -85,8 +140,22 @@ private:
     String _rawJSON;
     SemaphoreHandle_t _mutex = nullptr;
 
+    // Флаг изменения состава объектов (add/remove/replace/initAll).
+    // objectReadTask по нему решает: полный toPayload() или горячий updatePayload().
+    bool _structureDirty = true;
+
+    // Счётчик изменений состава объектов. Увеличивается в markStructureDirty().
+    // Позволяет потребителям (OledManager) кэшировать метаданные и обновлять
+    // их только при реальном изменении набора переменных.
+    uint32_t _structureVersion = 0;
+
     void rebuildFromParsed(JsonArrayConst arr);
     void flushValuesToCache();
+
+    // Единая точка применения моков. Все методы вызываются ПОД _mutex.
+    bool  hasMockLocked     (const String& var) const;
+    float resolveFloatLocked(const String& var, float raw) const;
+    bool  resolveBoolLocked (const String& var, bool  raw) const;
 
     bool lock  (TickType_t timeout = portMAX_DELAY) const {
         return xSemaphoreTake(_mutex, timeout) == pdTRUE;

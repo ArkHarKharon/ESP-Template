@@ -1,8 +1,8 @@
-﻿# Модуль DebugManager
+﻿# Модуль FlashDebug
 
 ## Назначение
 
-**DebugManager** — вспомогательный модуль для низкоуровневой диагностики Flash-памяти ESP32.
+**FlashDebug** — вспомогательный модуль для низкоуровневой диагностики Flash-памяти ESP32.
 Предоставляет статические методы чтения физической Flash и вычисления контрольных сумм.
 Модуль не хранит состояния и не создаёт фоновых задач — используется вручную из кода
 или из отладочной консоли.
@@ -11,12 +11,12 @@
 
 ## Состав
 
-### Класс `DebugManager` (синглтон)
+### Класс `FlashDebug` (синглтон)
 
 ```cpp
-class DebugManager {
+class FlashDebug {
 public:
-    static DebugManager& instance();
+    static FlashDebug& instance();
 
     // Дамп участка памяти в HEX
     static void dumpFlashPage(uint32_t addr, const size_t CHUNK = 4096);
@@ -36,7 +36,7 @@ public:
 шестнадцатеричный дамп в `Serial` по 32 байта в строке.
 
 ```cpp
-DebugManager::dumpFlashPage(0x10000);
+FlashDebug::dumpFlashPage(0x10000);
 ```
 
 ### `flashFingerprint(CHUNK)`
@@ -46,7 +46,7 @@ DebugManager::dumpFlashPage(0x10000);
 Результат выводится в `Serial` в виде «адрес — контрольная сумма».
 
 ```cpp
-DebugManager::flashFingerprint();
+FlashDebug::flashFingerprint();
 ```
 
 ---
