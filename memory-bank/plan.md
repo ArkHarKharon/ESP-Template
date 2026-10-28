@@ -25,13 +25,10 @@
       Отладочный `Write-Host "DEBUG ..."` удалён; скрипт разбирается без ошибок
       (`PARSE OK`). Зелёные прогоны: `tmp/verify/smoke_release_1110.log` и
       `tmp/verify/smoke_after_restart_fix.log` — оба `PASS=35 FAIL=0`.
-- [ ] **B2. Работа 28.10 не зафиксирована в git.** Изменены `CHANGELOG.md`, `README.md`,
-      `data/config/version.json`, `docs/api.md`, `docs/development.md`,
-      `frontend/index.html`, `frontend/src/main.js`, `lib/API/src/ObjectsAPI.cpp`,
-      `lib/OledManager/ReadMe.md`, `lib/OledManager/src/OledManager.cpp`,
-      `memory-bank/activeContext.md`, `memory-bank/progress.md`,
-      `scripts/api_smoke_test.ps1`; untracked — `scripts/deploy_measure.ps1`.
-      `main` не запушен.
+- [x] **B2. Работа 28.10 зафиксирована в git — ЗАКРЫТО 2026-10-28.**
+      Коммит `b5095e7` (20 файлов, +986/−142), `git push origin main` — успешно,
+      тег `v1.1.0` создан и запушен. `git status` чистый, `main` == `origin/main`
+      (0 коммитов впереди).
 - [x] **B3. Memory Bank устарел — ЗАКРЫТО 2026-10-28.**
       Обновлены `activeContext.md` (фикс `restart`, smoke `PASS=35`, `CHANGELOG`
       `[1.1.0] — 2026-10-28`, §11), `progress.md` (§1 — фикс `restart` и smoke;
@@ -126,22 +123,26 @@
 
 **Этап 7. Фиксация в git**
 
-- [ ] `git add` всех изменённых файлов и `scripts/deploy_measure.ps1`.
-- [ ] Коммит (стиль репозитория: `feat: ...; verify <версия>`).
-- [ ] `git push origin main`.
-- [ ] `git tag -a v1.1.0 -m "..."` + `git push origin v1.1.0`.
+- [x] `git add -A` всех изменённых файлов и `scripts/deploy_measure.ps1`.
+- [x] Коммит `b5095e7` — `feat: release v1.1.0 - restart fix, smoke script,
+      release docs; verify 28.10.2026.15.20`.
+- [x] `git push origin main` — `EXIT=0`.
+- [x] `git tag -a v1.1.0 -m "Release v1.1.0: restart fix, smoke script PASS=35,
+      release docs"` + `git push origin v1.1.0` — `EXIT=0`, тег на remote.
 - [ ] GitHub Release с артефактами `bin/10-2026/28-10-2026/` и списком известных
-      ограничений.
+      ограничений — **вручную**: GitHub CLI (`gh`) в окружении не установлен.
 
 ### R.4. Критерии приёмки релиза
 
-- [ ] `pio run` и `pio run -t buildfs` — `SUCCESS` на чистом дереве.
+- [x] `pio run` и `pio run -t buildfs` — `SUCCESS` на чистом дереве
+      (`EXIT=0`, `tmp/verify/build_release.out`); артефакты `bin/10-2026/28-10-2026/`
+      пересобраны, `Device_FS_28.10.2026.15.20.bin` — 17:12:58.
 - [x] Smoke-тест на `192.168.1.139` — `PASS=35 FAIL=0`, состояние устройства восстановлено.
-- [ ] `git status` чистый, `main` == `origin/main`, тег `v1.1.0` запушен.
+- [x] `git status` чистый, `main` == `origin/main`, тег `v1.1.0` запушен.
 - [x] `CHANGELOG.md` содержит датированную секцию версии; Memory Bank консистентен
       с кодом и версией.
-- [ ] Артефакты в `bin/10-2026/28-10-2026/` соответствуют версии в
-      `data/config/version.json`.
+- [x] Артефакты в `bin/10-2026/28-10-2026/` соответствуют версии в
+      `data/config/version.json` (`28.10.2026.15.20`, проверено 2026-10-28).
 
 ### R.5. Решения
 
