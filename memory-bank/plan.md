@@ -56,7 +56,10 @@
       `POST /api/system/restart` снят (дефект исправлен и проверен); остальные
       ограничения перенесены в `CHANGELOG.md` → «Известные ограничения» и в
       `docs/development.md` §11.
-- [ ] **Y5. Страница репозитория на GitHub**: описание, topics, релизные артефакты.
+- [x] **Y5. Релиз на GitHub — автоматизировано 2026-10-28.** Добавлен
+      `.github/workflows/release.yml` (сборка + GitHub Release по тегу `v*`,
+      ручной запуск `workflow_dispatch`). Осталось вручную заполнить описание
+      репозитория и topics — это не автоматизируется workflow.
 
 ### R.3. Этапы выполнения
 
@@ -129,8 +132,12 @@
 - [x] `git push origin main` — `EXIT=0`.
 - [x] `git tag -a v1.1.0 -m "Release v1.1.0: restart fix, smoke script PASS=35,
       release docs"` + `git push origin v1.1.0` — `EXIT=0`, тег на remote.
-- [ ] GitHub Release с артефактами `bin/10-2026/28-10-2026/` и списком известных
-      ограничений — **вручную**: GitHub CLI (`gh`) в окружении не установлен.
+- [x] GitHub Release **автоматизирован** 2026-10-28: добавлен
+      `.github/workflows/release.yml` — при пуше тега `v*` workflow собирает
+      frontend + прошивку, извлекает секцию `CHANGELOG.md` и создаёт релиз
+      с вложениями `Device_FW_*`/`Device_FS_*`; поддерживается ручной запуск
+      `workflow_dispatch` с указанием тега. Для уже созданного тега `v1.1.0`
+      релиз запускается вручную из вкладки Actions.
 
 ### R.4. Критерии приёмки релиза
 

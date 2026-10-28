@@ -254,6 +254,21 @@ DP_Template/
    описанием изменений и разделом «Известные ограничения». Для бинарных релизов
    приложить ссылку на исходники (требование LGPL, §10).
 
+**Автоматический релиз (GitHub Actions)**
+
+`.github/workflows/release.yml` запускается при пуше тега `v*` или вручную
+(`workflow_dispatch` с указанием существующего тега) и выполняет:
+
+1. `npm install` + `npm run build` в `frontend/` — генерирует ассеты в `data/`;
+2. установку PlatformIO и сборку `pio run` + `pio run -t buildfs`;
+3. сбор артефактов из `bin/<MM-YYYY>/<DD-MM-YYYY>/`;
+4. извлечение секции `CHANGELOG.md` для указанного тега;
+5. создание GitHub Release с вложениями `Device_FW_*` / `Device_FS_*`
+   (права `contents: write`, встроенный `GITHUB_TOKEN`).
+
+Версия внутри артефактов — `data/config/version.json`, обновляемая Vite при сборке
+(формат `DD.MM.YYYY.HH.MM`); тег релиза и версия сборки указываются в релизных заметках.
+
 **Известные ограничения для релизных заметок**
 
 - API без аутентификации; `GET /api/config?section=wifi` отдаёт `password` и
