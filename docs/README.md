@@ -21,6 +21,8 @@
 
 - Корневой [README](../README.md) — быстрый старт и чеклист нового проекта.
 - [CHANGELOG](../CHANGELOG.md) — история версий шаблона.
+- [LICENSE](../LICENSE) — лицензия MIT; лицензии зависимостей — в
+  [development.md §10](development.md#10-лицензия-и-сторонние-компоненты).
 - [memory-bank](../memory-bank/) — рабочий контекст разработки шаблона.
 - ReadMe модулей — в каталогах `lib/<Module>/ReadMe.md`.
 

@@ -376,6 +376,13 @@ async function submitAddVariable() {
         return;
     }
 
+    // Имена вводятся только латиницей: шрифты OLED (Latin-1) не содержат кириллицы.
+    const LATIN_NAME = /^[A-Za-z0-9 ._-]+$/;
+    if (!LATIN_NAME.test(name)) {
+        showStatus('Имя переменной: только латиница, цифры, пробел, точка, дефис и подчёркивание.', true);
+        return;
+    }
+
     const config = { description };
     if (type === 'var_bool') {
         config.initial = document.getElementById('newVarInitialBool')?.value === 'true';

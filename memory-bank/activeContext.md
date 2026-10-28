@@ -1,6 +1,6 @@
 ﻿# Active Context
 
-**Дата:** 2026-10-27
+**Дата:** 2026-10-28
 
 ## 1. Текущий фокус
 
@@ -59,7 +59,62 @@
 `configuration.md`, `extending.md`, `modules.md`, `data-pipeline.md`,
 `testing-report.md`), `README.md` и Memory Bank синхронизированы; подготовлен коммит.
 
+Текущая задача 2026-10-28: **подготовка релиза шаблона `v1.1.0`.** Полный план,
+блокеры и критерии приёмки — в `plan.md`, раздел R. Состояние на 2026-10-28:
+
+- **B1 закрыт.** Smoke-скрипт починен под PowerShell 5.1 (`ConvertTo-Json -InputObject`
+  вместо пайпа), отладочный `Write-Host "DEBUG ..."` удалён, добавлены 5 тестов
+  валидации имён (всего 35). Зелёные прогоны `PASS=35 FAIL=0`:
+  `tmp/verify/smoke_release_1110.log`, `tmp/verify/smoke_after_restart_fix.log`.
+  Состояние устройства после прогонов восстановлено (`relay1=false`,
+  `temperature=25.0`, моки сняты).
+- **Фикс `POST /api/system/restart` собран и проверен на железе.** Блокирующий
+  `delay(1000)` заменён одноразовой задачей FreeRTOS `sysRestartTask`
+  (`vTaskDelay(300 мс)` → `ESP.restart()`); ответ `200` приходит за 24 мс вместо
+  таймаута ~12 с, `uptime` сбрасывается 37 → 7, smoke после перезагрузки зелёный.
+- **`CHANGELOG.md` перестроен:** `[Unreleased]` и `[1.1.0] — 2026-10-24` объединены
+  в `## [1.1.0] — 2026-10-28` (решение пользователя), добавлены разделы
+  «Исправлено» и «Известные ограничения».
+- **Добавлена «Процедура релиза»** — `docs/development.md` §11, ссылка из `README.md`.
+
+Осталось: визуальное подтверждение OLED после переписывания `renderVariablePage`
+(Y2), релизная сборка из чистого дерева (B2), финальная сверка Memory Bank (B3),
+тег `v1.1.0` и GitHub Release (B4/Этап 7).
+
 ## 2. Недавние изменения
+
+- 2026-10-28: **исправлен `POST /api/system/restart` и починен smoke-скрипт.**
+  В `lib/API/src/SystemAPI.cpp` блокирующий `delay(1000)` в async-обработчике
+  заменён одноразовой задачей FreeRTOS `sysRestartTask` (`vTaskDelay(300 мс)` →
+  `ESP.restart()`); ответ `200 {"status":"ok","msg":"restarting"}` уходит сразу.
+  Проверено на устройстве: 24 мс вместо таймаута ~12 с, `uptime` сброшен 37 → 7,
+  smoke после перезагрузки — `PASS=35 FAIL=0`. В `scripts/api_smoke_test.ps1`
+  все ветки сериализации переведены на `ConvertTo-Json -InputObject`, отладочный
+  `Write-Host` удалён, добавлены 5 тестов валидации имён (всего 35). Сборка FW —
+  `SUCCESS` (21.58 с), прошивка по COM5 — `SUCCESS` (34.86 с).
+
+- 2026-10-28: **добавлена лицензия MIT.** Создан `LICENSE` (`Copyright (c) 2026
+  ArkHarKharon`), раздел «Лицензия» в `README.md` переписан с «внутренний шаблон»
+  на MIT со ссылкой на `LICENSE`; в `docs/development.md` добавлен §10 «Лицензия и
+  сторонние компоненты» — таблица лицензий зависимостей (`ArduinoJson`, `RadioLib`,
+  `PubSubClient` — MIT; `U8g2` — BSD-2-Clause; `AsyncTCP`, `ESPAsyncWebServer` —
+  LGPL-3.0; ядро Arduino — LGPL-2.1; ESP-IDF — Apache-2.0), правила для патчей и
+  требование прикладывать ссылку на исходники к бинарным релизам. Запись добавлена
+  в `CHANGELOG.md` (`[Unreleased]`). Пункт Y1 плана релиза закрыт.
+
+- 2026-10-28: **добавлен замер времени всех этапов деплоя.** Новый скрипт
+  `scripts/deploy_measure.ps1` выполняет полный цикл (frontend build → `pio run`
+  → upload FW → buildfs → uploadfs), замеряет каждый этап `Stopwatch` и пишет
+  `timings.md`, `timings.json`, `deploy.log` и логи этапов в `tmp/deploy/<timestamp>/`.
+  Параметры: `-UploadPort` (по умолчанию COM5), `-NoUpload`, `-SkipFrontend`, `-OutDir`.
+  Реальный прогон 2026-10-28 на `192.168.1.139` (COM5): frontend build 0.55 с,
+  firmware build 19.90 с, firmware upload 34.68 с, filesystem build 7.59 с,
+  filesystem upload 40.58 с; сумма по этапам 103.30 с, полное время запуска 103.84 с,
+  `EXIT=0`. Версия после деплоя — `28.10.2026.12.20`; устройство перезагрузилось
+  (uptime сброшен), smoke-тест API — `PASS=30 FAIL=0`
+  (`tmp/verify/smoke_after_1220.log`). Документация обновлена: `docs/development.md`
+  §2.6, `README.md`, `CHANGELOG.md`.
+
 
 - 2026-10-27: **включение/выключение объектов из UI (Вариант B).** Новый эндпоинт
   `POST /api/nocode/objects/enable` меняет `enabled` точечно и сохраняет в

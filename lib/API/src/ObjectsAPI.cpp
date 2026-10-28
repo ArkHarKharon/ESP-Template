@@ -25,6 +25,20 @@ static bool ncAccum(AsyncWebServerRequest* req,
     return false;
 }
 
+// Имя объекта: латиница, цифры, пробел, '.', '_', '-'. Кириллица и прочие
+// многобайтовые символы запрещены: шрифты OLED (Latin-1) их не содержат.
+static bool isLatinName(const String& s) {
+    for (size_t i = 0; i < s.length(); ++i) {
+        const uint8_t c = (uint8_t)s[i];
+        if (c >= 0x80) return false;
+        const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                        (c >= '0' && c <= '9') || c == ' ' || c == '.' ||
+                        c == '_' || c == '-';
+        if (!ok) return false;
+    }
+    return true;
+}
+
 void ObjectsAPI::registerRoutes(AsyncWebServer& server) {
 
     // Подмаршруты регистрируются ДО префикса "/api/nocode/objects":
@@ -47,6 +61,14 @@ void ObjectsAPI::registerRoutes(AsyncWebServer& server) {
                           R"({"status":"error","msg":"id, type and variable required"})");
                 return;
             }
+
+            const String name = doc["name"] | "";
+            if (!name.isEmpty() && !isLatinName(name)) {
+                req->send(400, "application/json",
+                          R"({"status":"error","msg":"name must contain only Latin letters, digits, space, '.', '_' or '-'"})");
+                return;
+            }
+
             bool ok = ObjectManager::instance().addObject(body);
             if (ok) RTOSManager::requestDataUpdate();
             req->send(ok ? 200 : 409, "application/json",
@@ -84,6 +106,26 @@ void ObjectsAPI::registerRoutes(AsyncWebServer& server) {
         size_t index, size_t total) {
             String body;
             if (!ncAccum(req, data, len, index, total, body)) return;
+
+            // Валидация имён до замены набора: имена вводятся только латиницей.
+            {
+                JsonDocument doc;
+                if (deserializeJson(doc, body) != DeserializationError::Ok ||
+                    !doc.is<JsonArray>()) {
+                    req->send(400, "application/json",
+                              R"({"status":"error","msg":"body must be a JSON array"})");
+                    return;
+                }
+                for (JsonVariantConst v : doc.as<JsonArrayConst>()) {
+                    const JsonObjectConst obj = v.as<JsonObjectConst>();
+                    const String name = obj["name"] | "";
+                    if (!name.isEmpty() && !isLatinName(name)) {
+                        req->send(400, "application/json",
+                                  R"({"status":"error","msg":"name must contain only Latin letters, digits, space, '.', '_' or '-'"})");
+                        return;
+                    }
+                }
+            }
 
             bool ok = ObjectManager::instance().replaceAll(body);
             if (ok) RTOSManager::requestDataUpdate();

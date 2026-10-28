@@ -55,7 +55,10 @@
 
 ### POST /api/system/restart
 
-Ответ: `200 {"status":"ok","msg":"restarting"}`. Перезагрузка выполняется через 1 с.
+Ответ `200 {"status":"ok","msg":"restarting"}` отправляется сразу, без блокировки
+обработчика. Перезагрузка выполняется отдельной одноразовой задачей FreeRTOS
+примерно через 300 мс, поэтому клиент получает ответ без таймаута, а `uptime`
+после перезагрузки сбрасывается.
 
 ### GET /api/config?section=<section>
 
@@ -109,6 +112,10 @@
 Ответ: `200 {"status":"ok","msg":"Object added"}`. Если `id`/`variable` уже существуют,
 тип не зарегистрирован или конфигурация некорректна — `409` с описанием ошибки.
 Добавленный объект сохраняется в `/config/objects.json`.
+
+Поле `name` должно содержать только латиницу, цифры, пробел, точку, дефис и
+подчёркивание: шрифты OLED (Latin-1) не поддерживают кириллицу. Иначе —
+`400 {"status":"error","msg":"name must contain only Latin letters, digits, space, '.', '_' or '-'"}`.
 
 ### POST /api/nocode/objects/delete
 
@@ -169,6 +176,9 @@
 ```
 
 Ответ: `200 {"status":"ok","msg":"Objects replaced"}` или `400` при ошибке JSON/создания.
+Перед заменой проверяются имена всех объектов: при нелатинском `name` возвращается
+`400 {"status":"error","msg":"name must contain only Latin letters, digits, space, '.', '_' or '-'"}`
+и текущий набор объектов не изменяется.
 
 ### GET /api/nocode/variables
 

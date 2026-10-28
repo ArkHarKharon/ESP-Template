@@ -6,6 +6,16 @@
 #include <LittleFS.h>
 #include <WiFi.h>
 #include <esp_system.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+
+// ---- Отложенная перезагрузка вне потока async-сервера --------------
+// Ответ 200 должен уйти в сокет до ESP.restart(), поэтому перезагрузка
+// выполняется отдельной одноразовой задачей, а не в обработчике.
+static void sysRestartTask(void*) {
+    vTaskDelay(pdMS_TO_TICKS(300));
+    ESP.restart();
+}
 
 // ---- Вспомогательная: аккумуляция тела запроса -------------------
 static bool sysAccumBody(AsyncWebServerRequest* req,
@@ -169,8 +179,9 @@ void SystemAPI::registerRoutes(AsyncWebServer& server) {
     server.on("/api/system/restart", HTTP_POST,
         [](AsyncWebServerRequest* req) {
             req->send(200, "application/json", R"({"status":"ok","msg":"restarting"})");
-            delay(1000);
-            ESP.restart();
+            if (xTaskCreate(sysRestartTask, "sysRestart", 2048, nullptr, 1, nullptr) != pdPASS) {
+                Serial.println("[SystemAPI] restart task create failed");
+            }
         });
 
     // ---- GET /api/system/files -----------------------------------

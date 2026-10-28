@@ -50,14 +50,21 @@ function Invoke-ApiTest {
         [string]$Method,
         [string]$Path,
         [object]$Body = $null,
-        [int[]]$ExpectedStatus = @(200)
+        [int[]]$ExpectedStatus = @(200),
+        [string]$RawBody = $null
     )
 
     $url = "$BaseUrl$Path"
     $headers = @{ "Accept" = "application/json" }
     $bodyText = $null
-    if ($null -ne $Body) {
-        $bodyText = $Body | ConvertTo-Json -Compress -Depth 10
+    if (-not [string]::IsNullOrEmpty($RawBody)) {
+        # Сырое тело: нужно для негативных тестов с \uXXXX (кириллица в JSON).
+        $bodyText = $RawBody
+        $headers["Content-Type"] = "application/json; charset=utf-8"
+    } elseif ($null -ne $Body) {
+        # -InputObject, а не пайп: в PS 5.1 пайп [object]-параметра с Hashtable
+        # в ConvertTo-Json даёт пустой результат, и POST уходит без тела (501).
+        $bodyText = ConvertTo-Json -InputObject $Body -Compress -Depth 10
         $headers["Content-Type"] = "application/json"
     }
 
@@ -228,7 +235,24 @@ Invoke-ApiTest -Name "Transport send" -Method POST -Path "/api/transport/send" -
 # 7. Unknown route
 Invoke-ApiTest -Name "Unknown API route" -Method GET -Path "/api/does-not-exist" -ExpectedStatus @(404)
 
-# 8. Web interface assets
+# 8. Валидация имён объектов (только латиница)
+Invoke-ApiTest -Name "Cleanup tmp_cyr (pre)" -Method POST -Path "/api/nocode/objects/delete" `
+    -ExpectedStatus @(200, 404) -Body @{ id = "tmp_cyr" }
+Invoke-ApiTest -Name "Cleanup tmp_lat (pre)" -Method POST -Path "/api/nocode/objects/delete" `
+    -ExpectedStatus @(200, 404) -Body @{ id = "tmp_lat" }
+Invoke-ApiTest -Name "Add object: cyrillic name rejected" -Method POST `
+    -Path "/api/nocode/objects/add" -ExpectedStatus @(400) `
+    -RawBody '{"id":"tmp_cyr","name":"\u0422\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u0430","type":"var_float","variable":"tmp_cyr","enabled":true,"config":{"initial":0,"unit":"C","description":"negative test"}}'
+Invoke-ApiTest -Name "Add object: latin name accepted" -Method POST `
+    -Path "/api/nocode/objects/add" -ExpectedStatus @(200) -Body @{
+        id = "tmp_lat"; name = "Test Temp"; type = "var_float";
+        variable = "tmp_lat"; enabled = $true;
+        config = @{ initial = 0; unit = "C"; description = "positive test" }
+    }
+Invoke-ApiTest -Name "Delete temp object" -Method POST `
+    -Path "/api/nocode/objects/delete" -ExpectedStatus @(200) -Body @{ id = "tmp_lat" }
+
+# 9. Web interface assets
 Invoke-ApiTest -Name "Web UI index" -Method GET -Path "/" -ExpectedStatus @(200)
 Invoke-ApiTest -Name "Web UI style" -Method GET -Path "/style.css" -ExpectedStatus @(200)
 

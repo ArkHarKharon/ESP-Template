@@ -137,7 +137,10 @@
                 </div>
                 <div class="form-group">
                     <label for="newVarName">Имя:</label>
-                    <input type="text" id="newVarName" name="name" placeholder="Test Variable" required>
+                    <input type="text" id="newVarName" name="name" placeholder="Test Variable"
+                           pattern="[A-Za-z0-9 ._-]+"
+                           title="Только латиница, цифры, пробел, точка, дефис и подчёркивание"
+                           required>
                 </div>
                 <div class="form-group">
                     <label for="newVarVariable">Переменная:</label>
