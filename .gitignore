@@ -4,7 +4,6 @@
 .vscode/launch.json
 .vscode/ipch
 /.vscode
-frontend/package-lock.json
 *.zip
 /frontend/node_modules
 *.rar

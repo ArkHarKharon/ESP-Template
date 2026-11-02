@@ -26,7 +26,7 @@
 |---|---|
 | 1 | `delay(500)`, `Serial.begin(115200)` |
 | 2 | Настройка `BOOT_KEY` (вход, подтяжка) и `LED_BUILTIN` (выход) |
-| 3 | Создание `gPayloadMutex` и `gWifiSendTrigger` |
+| 3 | Создание `gPayloadMutex`, `gWifiSendTrigger` и `gObjectReadTrigger` |
 | 4 | `Wire1.begin(WIRE1_SDA, WIRE1_SCL)` — шина датчиков |
 | 5 | `OledManager::init()` + `displayMcuInit()` |
 | 6 | `LittleFS.begin(true)` — монтирование файловой системы |
@@ -44,12 +44,12 @@
 
 | Слой | Модули |
 |---|---|
-| Инфраструктура | `BoardPins`, `AppConfig`, `NVSStorage`, `FlashDebug` |
+| Инфраструктура | `BoardPins`, `AppConfig`, `NVSStorage`, `FlashDebug` (заготовка, не подключён) |
 | Сеть | `WiFiManager`, `HttpServer` |
 | API | `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI` |
 | Объектная модель | `DeviceObjects` (`AbstractDeviceObject`, `ObjectRegistry`, `RelayObject`, `VarFloatObject`, `VarBoolObject`), `ObjectManager` |
 | Телеметрия | `DevicePayload`, `Transports` (`ITransport`, `HttpTransport`) |
-| Задачи и интерфейс | `RTOSManager`, `OledManager`, `DeepSleepManager` |
+| Задачи и интерфейс | `RTOSManager`, `OledManager`, `DeepSleepManager` (заготовка, не подключён в `src/main.cpp`) |
 
 Подробная карта — в [modules.md](modules.md).
 
@@ -141,7 +141,8 @@ gSharedPayload ──► httpTelemetryTask ──► HttpTransport ──► POS
 ## 10. Ограничения каркаса
 
 - Нет автоматических тестов.
-- `tickAll()` не вызывается из задач (оставлен для расширений).
 - Секция `objects` не входит в `AppConfig`; объекты управляются отдельно.
 - Реализован только HTTP-транспорт.
+- Код LoRa/LoRaWAN не реализован: build-флаги региона EU868 заданы, но радио
+  (`SX1262`, `RadioLib`) в проекте не используется.
 - Сборка привязана к плате `heltec_wifi_lora_32_V4` и региону EU868.

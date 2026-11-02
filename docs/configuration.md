@@ -101,9 +101,12 @@
   "type": "relay",
   "variable": "relay1",
   "enabled": true,
-  "config": { "pin": 25, "active_level": "LOW", "initial_state": false }
+  "config": { "pin": 5, "active_level": "LOW", "initial_state": false }
 }
 ```
+
+> Пин должен быть доступен в variant `heltec_V4`: GPIO 25 на этой плате недоступен,
+> в примере используется GPIO 5 — сверьте с фактической распайкой.
 
 ### var_float
 
@@ -167,7 +170,7 @@ curl -X POST "http://192.168.4.1/api/config?section=device" \
 
 ### Через веб-интерфейс
 
-Вкладки Wi-Fi, Задержки, Интеграции, Объекты, Общее.
+Вкладки Wi-Fi, Задержки, Интеграции, Объекты, Общее, Переменные, Пример.
 
 ### Через файлы
 

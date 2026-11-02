@@ -9,7 +9,7 @@
 | BoardPins | `lib/BoardPins` | Алиасы пинов платы, RS485, Vext | описан здесь |
 | AppConfig | `lib/AppConfig` | Секции конфигурации, NVS/LittleFS | [ReadMe](../lib/AppConfig/ReadMe.md) |
 | NVSStorage | `lib/NVSStorage` | Обёртка над `Preferences` | [ReadMe](../lib/NVSStorage/ReadMe.md) |
-| FlashDebug | `lib/FlashDebug` | Дамп Flash, CRC32-отпечаток | [ReadMe](../lib/FlashDebug/ReadMe.md) |
+| FlashDebug | `lib/FlashDebug` | Дамп Flash, CRC32-отпечаток (заготовка, не подключён) | [ReadMe](../lib/FlashDebug/ReadMe.md) |
 
 ## Сеть и HTTP
 
@@ -63,7 +63,6 @@ reg.registerType("var_bool", [](JsonObjectConst s) { return (AbstractDeviceObjec
 | DevicePayload | Контейнер «ключ → значение», `gSharedPayload` | [ReadMe](../lib/DevicePayload/ReadMe.md) |
 | — | Сквозной поток данных (сбор → снимок → отправка) | [data-pipeline.md](data-pipeline.md) |
 | Transports | `ITransport`, `HttpTransport` | описан здесь |
-| PayloadSerializers | Зарезервировано под сериализаторы; сейчас пусто | — |
 
 ### HttpTransport
 
@@ -79,7 +78,7 @@ reg.registerType("var_bool", [](JsonObjectConst s) { return (AbstractDeviceObjec
 |---|---|---|
 | RTOSManager | Реестр задач, системные задачи | [ReadMe](../lib/RTOSManager/ReadMe.md) |
 | OledManager | SSD1306 128×64 | [ReadMe](../lib/OledManager/ReadMe.md) |
-| DeepSleepManager | Глубокий сон и пробуждение | описан здесь |
+| DeepSleepManager | Глубокий сон и пробуждение (заготовка, не подключён в `src/main.cpp`) | описан здесь |
 
 ### DeepSleepManager
 
@@ -92,5 +91,5 @@ reg.registerType("var_bool", [](JsonObjectConst s) { return (AbstractDeviceObjec
 ## Полный список каталогов `lib/`
 
 `API`, `AppConfig`, `BoardPins`, `DeepSleepManager`, `DeviceObjects`, `DevicePayload`,
-`FlashDebug`, `HttpServer`, `NVSStorage`, `ObjectManager`, `OledManager`, `PayloadSerializers`,
-`RTOSManager`, `Transports`, `WiFiManager`.
+`FlashDebug`, `HttpServer`, `NVSStorage`, `ObjectManager`, `OledManager`, `RTOSManager`,
+`Transports`, `WiFiManager`.

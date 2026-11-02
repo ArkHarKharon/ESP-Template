@@ -3,7 +3,7 @@
 ## 1. Требования
 
 - PlatformIO Core 6.x.
-- Node.js 18+ и npm.
+- Node.js 20.19+ или 22.12+ и npm (требование Vite 8, установленного в `frontend/`).
 - Python 3 (используется сборочными скриптами).
 - Плата Heltec WiFi LoRa 32 V4, 16 MB flash, USB-кабель.
 
@@ -19,11 +19,13 @@ Frontend собирается **до** прошивки и файловой си
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run build
 ```
 
 - Vite собирает `bundle.js` и `style.css` в `data/`.
+- `frontend/package-lock.json` хранится в репозитории: `npm ci` даёт воспроизводимую
+  установку (точная версия Vite); `npm install` тоже учитывает lock-файл.
 - Плагин `update-version` обновляет `data/config/version.json`.
 - `emptyOutDir: false`, поэтому `data/config/*.json` не удаляются.
 
@@ -78,7 +80,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\deploy_measure.ps1
 выполняются как pre/post-action внутри целей `pio` и входят в длительность
 соответствующего этапа. Скрипт не стирает flash и не меняет NVS.
 
-Реальный прогон 2026-10-28 (COM5, версия `28.10.2026.12.20`):
+Пример прогона (исторический; 2026-10-28, COM5, версия `28.10.2026.12.20`):
 
 | Этап | Длительность, с |
 |---|---:|
@@ -91,7 +93,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\deploy_measure.ps1
 | **Полное время запуска** | **103.84** |
 
 Отчёт: `tmp/deploy/20261028-122014/timings.md`. После прошивки smoke-тест API —
-`PASS=30 FAIL=0` (`tmp/verify/smoke_after_1220.log`).
+`PASS=30 FAIL=0` (`tmp/verify/smoke_after_1220.log`); после расширения smoke-скрипта
+пятью проверками валидации имён актуальный прогон даёт `PASS=35 FAIL=0`.
 
 
 ## 3. Скрипты и патчи
@@ -106,7 +109,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\deploy_measure.ps1
 
 Патчи:
 
-- `scripts/patches/PatchForADS1X15.txt`, `scripts/patches/patch_ads1x15.py` — исправления ADS1X15.
+- `scripts/patches/PatchForADS1X15.txt`, `scripts/patches/patch_ads1x15.py` — исправления ADS1X15
+  (библиотека установлена как заготовка и в текущем коде не используется).
 - `include/PatchForLoRaMAC.txt`, `scripts/patches/patch_region_eu868.py` — регион EU868.
 
 Если патчи не применяются — удалите `.pio/libdeps` и пересоберите проект.
@@ -127,6 +131,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\deploy_measure.ps1
 ```text
 DP_Template/
 ├── .gitignore
+├── .github/          # workflow автоматического релиза
+├── LICENSE
 ├── README.md
 ├── CHANGELOG.md
 ├── platformio.ini
@@ -140,15 +146,22 @@ DP_Template/
 │   └── config/
 ├── docs/
 ├── memory-bank/
-└── frontend/
+├── frontend/
+├── bin/              # генерируется: артефакты сборки (в git не попадает)
+└── tmp/              # генерируется: логи и отчёты прогонов (в git не попадает)
 ```
 
 `.gitignore` исключает:
 
-- `.pio`, `bin`, `*.log`, `*.log.*`;
-- `frontend/node_modules`, `frontend/package-lock.json`;
+- `.pio`, `.vscode` (5 правил), `bin/`, `tmp/`;
+- `*.log`, `*.log.*`, `build.log`;
+- `*.zip`, `*.rar`;
+- `frontend/node_modules`;
 - сгенерированные ассеты `data/*`, кроме `data/config/*.json` и без `*.gz`;
 - `scripts/patches/__pycache__`.
+
+`frontend/package-lock.json` **хранится в репозитории** (с 2026-11-03), поэтому сборка
+frontend воспроизводима через `npm ci`.
 
 ## 6. Чеклист нового проекта
 
@@ -197,16 +210,19 @@ DP_Template/
 
 | Компонент | Лицензия |
 |---|---|
+| Heltec ESP32 Dev-Boards (`heltecautomation/Heltec ESP32 Dev-Boards`) | MIT |
 | ArduinoJson (`bblanchon/ArduinoJson`) | MIT |
-| RadioLib (`jgromes/RadioLib`) | MIT |
-| PubSubClient (`knolleary/PubSubClient`) | MIT |
-| U8g2 (`olikraus/U8g2`) | BSD-2-Clause |
-| ESPAsyncWebServer (`ESP32Async/ESPAsyncWebServer`) | LGPL-3.0 |
-| AsyncTCP (`ESP32Async/AsyncTCP`) | LGPL-3.0 |
-| Ядро Arduino для ESP32 | LGPL-2.1 |
+| Adafruit BusIO (транзитивная) | MIT |
+| Adafruit ADS1X15 (`adafruit/Adafruit ADS1X15`) | BSD |
+| Adafruit GFX Library (транзитивная) | BSD |
+| ESPAsyncWebServer (`mathieucarbou/ESPAsyncWebServer`) | LGPL-3.0 |
+| AsyncTCP (`mathieucarbou/AsyncTCP`, транзитивная) | LGPL-3.0 |
+| heltec-eink-modules (`todd-herbert`, транзитивная) | лицензия не указана в метаданных и в upstream-репозитории |
+| Ядро Arduino для ESP32 (arduino-esp32 2.0.17) | LGPL-2.1 |
 | ESP-IDF | Apache-2.0 |
 
-Точные версии фиксируются в `platformio.ini` и в `dependencies` проекта.
+Прямые зависимости фиксируются точными версиями в `platformio.ini` (`lib_deps`); транзитивные
+зависимости видны в `.pio/libdeps` и в git не попадают.
 
 Практические следствия:
 
@@ -275,6 +291,7 @@ DP_Template/
   `apPassword` в открытом виде.
 - Нет автоматических тестов; проверка выполняется smoke-скриптом.
 - Реализован только HTTP-транспорт телеметрии.
-- Мобильное меню (hamburger) не имеет обработчика, адаптивных `@media` нет.
+- Мобильное меню (hamburger) скрыто CSS и не имеет обработчика; адаптивная вёрстка
+  минимальна — есть `@media (max-width: 768px)` для меню.
 - Глобальная кнопка «Сохранить все» показывает общий успех даже при сбое отдельной
   секции.

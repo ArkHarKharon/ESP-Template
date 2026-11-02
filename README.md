@@ -10,21 +10,21 @@
 
 ## Что внутри
 
-- **Инфраструктура**: `BoardPins`, `NVSStorage`, `AppConfig`, `FlashDebug`.
+- **Инфраструктура**: `BoardPins`, `NVSStorage`, `AppConfig`; `FlashDebug` — заготовка (не подключён в `src/main.cpp`).
 - **Сеть**: `WiFiManager`, `HttpServer` (ESPAsyncWebServer).
 - **Объектная модель**: `ObjectManager`, `DeviceObjects` (`AbstractDeviceObject`, `ObjectRegistry`, `RelayObject`, `VarFloatObject`, `VarBoolObject`), `DevicePayload`.
 - **Транспорт**: `ITransport`, `HttpTransport`.
-- **Задачи**: `RTOSManager` (FreeRTOS), `OledManager`, `DeepSleepManager`.
+- **Задачи**: `RTOSManager` (FreeRTOS), `OledManager`; `DeepSleepManager` — заготовка (не подключён в `src/main.cpp`).
 - **API**: `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI`.
 - **Сборка**: `platformio.ini`, `boards/`, `variants/`, `scripts/` (патчи, gzip, копирование бинарников).
-- **Frontend**: каркас на Vite (Vanilla JS); вкладки «Объекты» и «Переменные», включение/выключение объектов из UI.
+- **Frontend**: каркас на Vite (Vanilla JS); вкладки: Общее, Wi-Fi, Задержки, Интеграции, Объекты, Переменные, Пример; включение/выключение объектов из UI.
 - **Данные**: `data/config/objects.json` (пример: реле + датчик), `data/config/version.json`.
 - **Документация**: `docs/` (архитектура, API, конфигурация, разработка, расширение, диагностика) и `memory-bank/` (контекст разработки шаблона).
 
 ## Требования
 
-- PlatformIO Core (рекомендуется 6.x).
-- Node.js 18+ и npm (для сборки frontend).
+- PlatformIO Core 6.x (проверено на 6.2.0); версия платформы `espressif32` не запинена — используется установленная (фактически 7.0.1).
+- Node.js 20.19+ или 22.12+ и npm (требование Vite 8; проверено на 24.18.1).
 - Плата Heltec WiFi LoRa 32 V4, 16 MB flash, LittleFS.
 
 ## Быстрый старт
@@ -34,7 +34,7 @@
 3. Соберите frontend (ассеты попадут в `data/`):
    ```bash
    cd frontend
-   npm install
+   npm install        # или npm ci: package-lock.json хранится в репозитории
    npm run build
    ```
    > Frontend собирается **до** прошивки и файловой системы, иначе ассеты не попадут в образ LittleFS.
@@ -63,9 +63,6 @@
    Параметры: `-UploadPort`, `-NoUpload`, `-SkipFrontend`, `-OutDir`
    (подробности — в [docs/development.md](docs/development.md#26-полный-деплой-с-замером-времени)).
 
-> Если `pio` отсутствует в `PATH`, используйте полный путь, например
-> `%USERPROFILE%\.platformio\penv\Scripts\platformio.exe run`.
-
 ## Конфигурация и хранение
 
 | Данные | Где хранится | Комментарий |
@@ -82,7 +79,9 @@
 
 - Версия сборки формируется автоматически при `npm run build` (плагин `update-version` в `frontend/vite.config.js`) в формате `DD.MM.YYYY.HH.MM` и записывается в `data/config/version.json`. Файл обновляется при каждой сборке frontend, поэтому его изменения в git ожидаемы.
 - Версия самого шаблона фиксируется в `CHANGELOG.md` (текущая — `1.1.0`).
-- При выпуске новой версии шаблона обновите `CHANGELOG.md` и при необходимости `frontend/package.json`; версия сборки прошивки обновляется автоматически.
+- При выпуске новой версии шаблона обновите `CHANGELOG.md`; версия сборки прошивки
+  обновляется автоматически. Версия в `frontend/package.json` — служебная и не связана
+  с версией шаблона.
 - После сборки `scripts/copy_bins.py` складывает артефакты в `bin/<MM-YYYY>/<DD-MM-YYYY>/` и переименовывает:
   - `firmware.bin` → `Device_FW_<version>.bin`;
   - `littlefs.bin` → `Device_FS_<version>.bin`.
@@ -96,9 +95,9 @@
 - [ ] Изменить `name` в `frontend/package.json`, заголовок `<title>` и логотип `.logo` в `frontend/index.html`.
 - [ ] Изменить стартовые значения в `lib/AppConfig/include/AppConfig.hpp`: `DeviceConfig::deviceName` (`GenericDevice`) и `WiFiConfig::apSsid` (`Device-AP`).
 - [ ] Обновить `CHANGELOG.md` под новую версию проекта.
-- [ ] Задать имя устройства при первом запуске через веб-интерфейс (сохраняется в NVS и `/config/device.json`).
-- [ ] Подключить WiFi через веб-интерфейс (сохраняется в NVS и `/config/wifi.json`).
-- [ ] Настроить интеграции через веб-интерфейс (сохраняется в NVS и `/config/integrations.json`).
+- [ ] Задать имя устройства при первом запуске через веб-интерфейс (сохраняется в NVS).
+- [ ] Подключить WiFi через веб-интерфейс (сохраняется в NVS).
+- [ ] Настроить интеграции через веб-интерфейс (сохраняется в NVS).
 - [ ] Проверить пины в `lib/BoardPins/include/BoardPins.hpp`.
 - [ ] Обновить `data/config/objects.json` под свои объекты.
 - [ ] Собрать frontend (`npm run build`) и прошить прошивку + ФС.
@@ -109,6 +108,8 @@
 ```text
 DP_Template/
 ├── .gitignore
+├── .github/          # workflow автоматического релиза
+├── LICENSE
 ├── README.md
 ├── CHANGELOG.md
 ├── platformio.ini
@@ -122,7 +123,9 @@ DP_Template/
 │   └── config/
 ├── docs/
 ├── memory-bank/
-└── frontend/
+├── frontend/
+├── bin/              # генерируется: артефакты сборки (в git не попадает)
+└── tmp/              # генерируется: логи и отчёты прогонов (в git не попадает)
 ```
 
 ## Патчи и сборка

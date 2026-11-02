@@ -94,6 +94,14 @@
 | GET | `/api/nocode/object-types` | Зарегистрированные типы |
 
 ### GET /api/nocode/objects
+
+Возвращает массив всех объектов (включая выключенные) с их конфигурацией:
+
+```json
+[{"id":"relay1","name":"Test Relay","variable":"relay1","enabled":true,"type":"relay",
+  "config":{"pin":5,"active_level":"LOW","initial_state":false}}]
+```
+
 ### POST /api/nocode/objects/add
 
 Тело — один объект в формате `objects.json`:
@@ -170,7 +178,7 @@
     "type": "relay",
     "variable": "relay1",
     "enabled": true,
-    "config": { "pin": 25, "active_level": "LOW", "initial_state": false }
+    "config": { "pin": 5, "active_level": "LOW", "initial_state": false }
   }
 ]
 ```
@@ -338,15 +346,16 @@
 { "status": "error", "msg": "краткое описание" }
 ```
 
-Коды: `400` — неверный запрос/JSON, `404` — не найдено, `500` — внутренняя ошибка,
-`503` — транспорт недоступен.
+Коды: `400` — неверный запрос/JSON, `403` — объект выключен или не принимает запись,
+`404` — не найдено, `409` — конфликт состояния (включённое реле, дубликат объекта),
+`500` — внутренняя ошибка, `503` — транспорт недоступен.
 
 ---
 
 ## 7. Ограничения текущей реализации
 
-- Нет `POST /api/nocode/objects` для добавления одного объекта: используйте
-  `replace` (полная замена) или `delete` + `replace`.
+- Добавление объекта выполняется через `POST /api/nocode/objects/add` (один объект)
+  или `POST /api/nocode/objects/replace` (полная замена набора).
 - Маршруты `tasks`, `program`, `state`, `preset`, `presets`, упомянутые в комментариях
   заголовка `ObjectsAPI.hpp`, не реализованы.
 - `POST /api/config?section=objects` не поддерживается: объекты управляются через ObjectsAPI.

@@ -149,8 +149,11 @@ curl "http://192.168.4.1/api/config?section=device"
 
 - Нет автоматических тестов.
 - Реализован только HTTP-транспорт.
-- `tickAll()` не вызывается из задач.
 - `section=objects` не поддерживается в `SystemAPI`.
 - `apSsid` не применяется через `POST /api/config?section=wifi`.
+- `isOverridePayloadMode` не сохраняется через `POST /api/config?section=device` —
+  используйте `POST /api/testing/overrided-payload/mode`.
 - `ObjectsAPI.hpp` содержит комментарии о маршрутах `tasks`, `program`, `state`, `preset`,
   которые не реализованы.
+- Адаптивная вёрстка минимальна: есть `@media (max-width: 768px)` для меню;
+  hamburger скрыт CSS и не имеет обработчика.

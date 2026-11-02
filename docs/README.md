@@ -16,6 +16,7 @@
 | [development.md](development.md) | Сборка, прошивка, патчи, frontend, релизные артефакты |
 | [extending.md](extending.md) | Как добавить тип объекта, API-модуль, транспорт или секцию конфигурации |
 | [troubleshooting.md](troubleshooting.md) | Типовые проблемы и способы их устранения |
+| [testing-report.md](testing-report.md) | Отчёт по тестированию (исторический, 2026-10-24; актуальный статус — `v1.1.0`, `PASS=35`) |
 
 ## Быстрые ссылки
 
