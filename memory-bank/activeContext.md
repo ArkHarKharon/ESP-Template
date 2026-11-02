@@ -388,6 +388,11 @@ frontend + прошивку и создаёт Release по тегу `v*`; для
 `taskCount=15`, `freeHeap=229996`; smoke-тест API — `PASS=35 FAIL=0`
 (`tmp/verify/smoke_after_flash_20261103.log`).
 
+Дополнительно подготовлена оценка состояния проекта
+(`memory-bank/reports/state_assessment_2026-11-03.md` + `.docx`): итог ≈ 8/10 как шаблон
+и ≈ 5,5/10 как основа для production; ключевые риски — отсутствие автотестов и
+CI-проверки сборки, API без аутентификации.
+
 ## 3. Открытые вопросы
 
 1. Нужна ли синхронизация секций `AppConfig` в JSON-файлы LittleFS (сейчас только NVS)?
