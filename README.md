@@ -1,4 +1,4 @@
-# Device Template — Heltec WiFi LoRa 32 V4
+# Device Template
 
 Шаблон проекта для быстрой разработки прошивок на базе ESP32 (Heltec WiFi LoRa 32 V4).
 
